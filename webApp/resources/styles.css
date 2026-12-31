@@ -1,0 +1,136 @@
+@font-face {
+    font-family: "Noto Sans SC";
+    src: url("/composeResources/com.tutupai.newnana.web.resources/font/noto_sans_sc_vf.woff2") format("woff2");
+    font-weight: 100 900;
+    font-display: swap;
+}
+/* 启动页字体优先使用 MIUI / HyperOS 默认字体 MiSans（由 index.html 引入小米官方 CSS），Noto Sans SC 仅作回退。 */
+:root {
+    --miuix-primary: #3482FF;
+    --miuix-on-primary: #fff;
+    --miuix-surface: #fff;
+    --miuix-on-surface: #000;
+    --miuix-on-surface-variant: rgba(0, 0, 0, .6);
+    --miuix-on-surface-variant-actions: rgba(0, 0, 0, .4);
+    --miuix-primary-pressed: #2B72EB;
+    --startup-space-xs: 8px;
+    --startup-space-sm: 12px;
+    --startup-space-md: 20px;
+    --startup-space-lg: 24px;
+    --startup-radius-pill: 22px;
+    --startup-control-height: 44px;
+    --startup-font-xs: 15px;
+    --startup-line-xs: 20px;
+    --startup-font-md: 22px;
+    --startup-line-md: 28px;
+    --startup-letter-tight: -.26px;
+    --startup-outline-width: 3px;
+    --startup-outline-offset: 4px;
+    --startup-spinner-duration: .9s;
+    --startup-spinner-reduced-duration: 2s;
+    --startup-z-index: 10;
+}
+@media (prefers-color-scheme: dark) {
+    :root {
+        --miuix-primary: #277AF7;
+        --miuix-on-primary: #fff;
+        --miuix-surface: #000;
+        --miuix-on-surface: #F2F2F2;
+        --miuix-on-surface-variant: rgba(255, 255, 255, .5);
+        --miuix-on-surface-variant-actions: rgba(255, 255, 255, .4);
+        --miuix-primary-pressed: #1E68DB;
+    }
+}
+html, body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    color-scheme: light dark;
+    background: var(--miuix-surface);
+    font-family: "MiSans", "Noto Sans SC", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    overscroll-behavior: none;
+}
+/* 动态视口高度避免 iOS Safari 与独立模式工具栏高度不一致，旧引擎保留上方 100% 兜底。 */
+@supports (height: 100dvh) {
+    html, body { height: 100dvh; }
+}
+/* Compose 接管视口滚动与拖拽，包括投影语义 DOM；避免浏览器抢手势提前触发 pointercancel。 */
+body {
+    touch-action: none;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+}
+/* 画布外壳不可选中，但原生语义输入框在 iOS 上仍需可编辑。 */
+input, textarea, [contenteditable="true"] {
+    -webkit-user-select: text;
+    user-select: text;
+}
+canvas { outline: none; }
+.startup {
+    position: fixed;
+    inset: 0;
+    z-index: var(--startup-z-index);
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: var(--startup-space-sm);
+    box-sizing: border-box;
+    padding: var(--startup-space-lg);
+    padding: max(var(--startup-space-lg), env(safe-area-inset-top))
+        max(var(--startup-space-lg), env(safe-area-inset-right))
+        max(var(--startup-space-lg), env(safe-area-inset-bottom))
+        max(var(--startup-space-lg), env(safe-area-inset-left));
+    color: var(--miuix-on-surface);
+    background: var(--miuix-surface);
+    text-align: center;
+}
+/* app-ready 由 Kotlin 在 Web 字体就绪并完成首帧渲染后显式添加，避免画布先露出缺字方块。 */
+body.app-ready .startup:not(.is-error) { display: none; }
+.startup h1 {
+    margin: 0;
+    font-size: var(--startup-font-md);
+    line-height: var(--startup-line-md);
+    font-weight: 700;
+    letter-spacing: var(--startup-letter-tight);
+}
+.startup p {
+    margin: 0;
+    max-width: 30em;
+    color: var(--miuix-on-surface-variant);
+    font-size: var(--startup-font-xs);
+    line-height: var(--startup-line-xs);
+}
+.startup-spinner {
+    color: var(--miuix-on-surface-variant-actions);
+    animation: startup-spin var(--startup-spinner-duration) steps(12) infinite;
+}
+.startup button {
+    min-height: var(--startup-control-height);
+    margin-top: var(--startup-space-xs);
+    padding: 0 var(--startup-space-md);
+    border: 0;
+    border-radius: var(--startup-radius-pill);
+    background: var(--miuix-primary);
+    color: var(--miuix-on-primary);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    -webkit-appearance: none;
+    appearance: none;
+}
+.startup button:active { background: var(--miuix-primary-pressed); }
+.startup button:focus-visible {
+    outline: var(--startup-outline-width) solid var(--miuix-primary);
+    outline-offset: var(--startup-outline-offset);
+}
+[hidden] { display: none !important; }
+@keyframes startup-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+    .startup-spinner { animation-duration: var(--startup-spinner-reduced-duration); }
+}

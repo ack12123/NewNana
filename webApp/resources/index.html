@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
+    <meta name="color-scheme" content="light dark">
+    <meta name="theme-color" content="#3482FF" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#3482FF" media="(prefers-color-scheme: dark)">
+    <meta name="application-name" content="NewNana">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="NewNana">
+    <meta name="format-detection" content="telephone=no">
+    <title>NewNana</title>
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%233482FF'/%3E%3Cg stroke='%23fff' stroke-width='32' stroke-linecap='round' fill='none'%3E%3Cpath d='M210 180l142-40M210 180v168M352 140v168'/%3E%3C/g%3E%3Ccircle cx='178' cy='352' r='40' fill='%23fff'/%3E%3Ccircle cx='320' cy='312' r='40' fill='%23fff'/%3E%3C/svg%3E">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
+    <link rel="stylesheet" href="https://i02.appmifile.com/i18n/fonts/MiSans/vf/index.css">
+    <link type="text/css" rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <section id="startup" class="startup" role="status" aria-live="polite">
+        <svg class="startup-spinner" xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 32 32" aria-hidden="true">
+            <g stroke="currentColor" stroke-width="2.6" stroke-linecap="round">
+                <path d="M16 3v5" opacity=".1"/><path d="M22.5 4.74l-2.5 4.33" opacity=".18"/>
+                <path d="M27.26 9.5l-4.33 2.5" opacity=".26"/><path d="M29 16h-5" opacity=".34"/>
+                <path d="M27.26 22.5l-4.33-2.5" opacity=".42"/><path d="M22.5 27.26L20 22.93" opacity=".5"/>
+                <path d="M16 29v-5" opacity=".58"/><path d="M9.5 27.26l2.5-4.33" opacity=".66"/>
+                <path d="M4.74 22.5l4.33-2.5" opacity=".74"/><path d="M3 16h5" opacity=".82"/>
+                <path d="M4.74 9.5l4.33 2.5" opacity=".9"/><path d="M9.5 4.74L12 9.07"/>
+            </g>
+        </svg>
+        <h1>NewNana</h1>
+        <p id="startup-message">正在载入字体与音频库…</p>
+        <button id="startup-retry" type="button" hidden onclick="location.reload()">重新载入</button>
+    </section>
+    <noscript><section class="startup"><h1>NewNana</h1><p>请启用 JavaScript 后重新载入。</p></section></noscript>
+    <script>
+        // Compose 画布依赖 visualViewport.scale 计算密度；Edge 触控板双指捏合走 visual viewport
+        // pinch zoom（浏览器菜单缩放仍显示 100%），会把整个画布放大并把右侧滚动条挤出可见视口。
+        // 拦截触控板捏合产生的 Ctrl+wheel 与 WebKit gesture 事件；保留 Ctrl + / - / 0 键盘缩放。
+        (function installPinchZoomGuard() {
+            window.addEventListener('wheel', function (event) {
+                if (!event.ctrlKey) return;
+                event.preventDefault();
+                event.stopPropagation();
+            }, { passive: false, capture: true });
+            ['gesturestart', 'gesturechange', 'gestureend'].forEach(function (type) {
+                window.addEventListener(type, function (event) {
+                    event.preventDefault();
+                }, { passive: false, capture: true });
+            });
+            // 触屏等仍可能触发 pinch 的路径：一旦视口被捏合放大，只自动重载恢复一次，
+            // 避免某些环境重载后仍保留缩放比例时陷入反复刷新。
+            if (window.visualViewport) {
+                const recoveryKey = 'newnana-pinch-recovery';
+                if (window.visualViewport.scale <= 1.01) sessionStorage.removeItem(recoveryKey);
+                window.visualViewport.addEventListener('resize', function () {
+                    if (window.visualViewport.scale <= 1.01) {
+                        sessionStorage.removeItem(recoveryKey);
+                        return;
+                    }
+                    if (sessionStorage.getItem(recoveryKey) === '1') return;
+                    sessionStorage.setItem(recoveryKey, '1');
+                    window.location.reload();
+                });
+            }
+        })();
+
+        (function () {
+            const startup = document.getElementById('startup');
+            const message = document.getElementById('startup-message');
+            const retry = document.getElementById('startup-retry');
+            const spinner = startup.querySelector('.startup-spinner');
+            const defaultFailure = '应用无法启动，请重新载入或更新浏览器。';
+            const browserHint = '需要支持 WebAssembly 的浏览器：Chrome / Edge 119+ 或 Safari 18.2+。';
+
+            let appReady = false;
+
+            function isAppReady() {
+                return appReady;
+            }
+
+            // 启动失败时显示纯色错误提示，不使用模拟玻璃效果；应用已经启动后不再覆盖界面。
+            function showStartupFailure(text) {
+                if (appReady && !startup.classList.contains('is-error')) return;
+                startup.classList.add('is-error');
+                startup.setAttribute('role', 'alert');
+                spinner.style.display = 'none';
+                message.textContent = text || defaultFailure;
+                retry.hidden = false;
+                if (!startup.isConnected) document.body.appendChild(startup);
+            }
+
+            // 由 Kotlin 在 Web 字体加载完成并渲染出第一帧后显式通知，避免先露出缺字方块。
+            window.newnanaAppReady = function () {
+                appReady = true;
+                document.body.classList.add('app-ready');
+                startup.classList.remove('is-error');
+                startup.setAttribute('role', 'status');
+                spinner.style.display = '';
+                retry.hidden = true;
+            };
+
+            // 字体等关键资源加载失败时保持启动页并给出可重试的错误提示，不回退到缺字默认字体。
+            window.newnanaAppFailed = function (text) {
+                showStartupFailure(text);
+            };
+
+            // ComposeViewport 首次挂载会清空 body 子节点；在字体就绪前把启动页重新挂回去，
+            // 让等待字体加载的过程保持可见，而不是露出空白画布或未就绪的默认字体。
+            if (window.MutationObserver) {
+                new MutationObserver(function () {
+                    if (!appReady && !startup.isConnected) document.body.appendChild(startup);
+                }).observe(document.documentElement, { childList: true, subtree: true });
+                if (!startup.isConnected) document.body.appendChild(startup);
+            }
+
+            // WebKit 会为 ResizeObserver 通知循环派发非致命 error 事件，不能误判为启动失败。
+            window.addEventListener('error', function (event) {
+                const text = String(event.message || '');
+                if (!event.error || text.indexOf('ResizeObserver') >= 0) return;
+                if (!isAppReady()) showStartupFailure();
+            });
+            window.addEventListener('unhandledrejection', function (event) {
+                const text = String(event.reason && event.reason.message || event.reason || '');
+                if (text.indexOf('ResizeObserver') >= 0) return;
+                if (!isAppReady()) showStartupFailure();
+            });
+
+            if (typeof WebAssembly !== 'object' || typeof WebAssembly.instantiateStreaming !== 'function') {
+                showStartupFailure('当前浏览器不支持 WebAssembly。' + browserHint);
+            }
+
+            // 仅 HTTPS 生产环境注册 Service Worker；本地 file:// 或调试服务不会缓存旧产物。
+            if ('serviceWorker' in navigator && location.protocol === 'https:') {
+                window.addEventListener('load', function () {
+                    navigator.serviceWorker.register(new URL('sw.js', document.baseURI)).catch(function () {
+                        // 离线缓存不可用时不影响在线访问。
+                    });
+                });
+            }
+        })();
+    </script>
+    {{kotlin.scripts}}
+</body>
+</html>

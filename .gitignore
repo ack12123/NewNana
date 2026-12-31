@@ -1,0 +1,62 @@
+# Build outputs
+build/
+build-*/
+dist/
+node_modules/
+.kotlin/
+.gradle/
+.amper/
+__pycache__/
+*.pyc
+*.pyo
+*.class
+*.dex
+*.apk
+# Robolectric 测试宿主（CI 与本机测试共用，必须入库）
+!shared/testResources@android/ui-test-host.apk
+*.aab
+*.aar
+*.jar
+*.hprof
+*.trace
+*.log
+
+# Local tooling / IDE
+.idea/
+.vscode/
+*.iml
+local.properties
+captures/
+.DS_Store
+xcuserdata
+**/module.xcodeproj/*
+!**/module.xcodeproj/project.pbxproj
+!**/module.xcodeproj/xcshareddata/
+!**/module.xcodeproj/project.xcworkspace/
+**/xcshareddata/WorkspaceSettings.xcsettings
+
+# Local artifacts, research and agent state
+# Built-in audio lives outside the repository (Cloudflare R2)
+shared/composeResources/files/audio/
+deliverables/
+reports/
+.local-research/
+.codex/
+.agents/
+.claude/
+.workbuddy/
+.workbuddy-ai/
+.dsh-permission-recovery/
+.smoke-venv/
+KernelSU/
+.history/
+
+# Secrets and signing material
+.env
+.env.*
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key

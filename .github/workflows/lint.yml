@@ -1,0 +1,52 @@
+name: Lint & hygiene
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lint-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hygiene:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Run repository hygiene checks
+        run: python3 tools/check_hygiene.py
+
+  ktlint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Run ktlint
+        run: |
+          curl -fsSL -o ktlint.jar https://repo1.maven.org/maven2/com/pinterest/ktlint/ktlint-cli/1.8.0/ktlint-cli-1.8.0-all.jar
+          java -jar ktlint.jar \
+            "shared/src/**/*.kt" \
+            "shared/src@android/**/*.kt" \
+            "shared/src@wasmJs/**/*.kt" \
+            "shared/test@android/**/*.kt" \
+            "!shared/test@android/**/R.kt" \
+            "androidApp/src/**/*.kt" \
+            "webApp/src/**/*.kt" \
+            "!shared/src/data/AudioCatalog.kt" \
+            "!shared/src/data/PinyinData.kt"

@@ -1,0 +1,109 @@
+# NewNana
+
+源码仓库：<https://github.com/ack12123/NewNana>
+
+NewNana 是一个语音包播放器，使用 Kotlin Multiplatform 与 Compose Multiplatform 开发，同时提供 Android 与 Web（Kotlin/Wasm）版本。界面基于 Miuix 组件库构建，保留连续曲率平滑圆角、液态玻璃与悬浮底栏；Web 以 MiSans 官方 CSS 按需加载为主字体，随包仅打包 Noto Sans SC 回退字体子集（SIL OFL 1.1，来源与许可见 [PROVENANCE.md](<webApp/resources/fonts/PROVENANCE.md>)），不打包 Apple 字体或 SF Symbols 素材。内置音频不随仓库分发：在 `shared/src/player/AudioEndpoint.kt` 填入 Cloudflare R2 公共地址后两端远程加载；地址为占位符时回退到本地随包音频目录（该目录已被 gitignore，不进入仓库）。
+
+## 功能
+
+- 首页：娜娜、开心姐、三梦三位主播入口，以及对应平台主页与直播间链接。
+- 曲库：娜娜「失去 / 恢复 / 更多（AI、吟唱、王者、贝塔）」、开心姐与三梦曲库，支持字母索引与分类浏览。
+- 搜索：默认按名称子串匹配，可在设置中开启拼音全拼、首字母与跳字模糊匹配。
+- 播放：共享播放器支持播放、暂停、恢复、进度拖动与自然播完回调；Android 接入前台服务与音频焦点，Web 使用 HTMLAudio；内置音频从 Cloudflare R2 流式加载（需联网）。
+- 导入：支持从本地导入音频并管理已导入条目。
+- 设置与主题：Material You（Monet）取色、深浅色与跟随系统、连续圆角、液态玻璃、渐进式模糊、悬浮底栏与悬浮播放条等开关；旧存储键保持兼容。
+- 关于与致谢：关于页展示版本、源码仓库与项目链接、开源许可与版权提示；致谢页列出第三方组件；开源许可证页可离线查看 Apache-2.0、MIT、BSD-3-Clause、SIL OFL 1.1 全文与所有运行时组件。
+
+## 技术栈
+
+| 项目 | 当前版本 |
+| --- | --- |
+| 构建工具 | Kotlin Toolchain / Amper 0.15.0 |
+| Kotlin | 2.5.0 |
+| Compose Multiplatform | 1.13.0 |
+| 共享界面与组件库 | Miuix 0.9.5-rc07（Android 与 Web 共用） |
+| 取色算法 | Material Color Utilities 6.1.0（MaterialKolor 封装） |
+| Android 版本 | minSdk 33，compile / target 37 |
+| 包名 | `com.tutupai.newnana` |
+
+第三方库版本统一维护在 [libs.versions.toml](<libs.versions.toml>)；Kotlin、Compose 与测试依赖版本见各目录的 `module.yaml`。
+
+## 目录结构
+
+```text
+androidApp/                  Android 应用入口
+webApp/                      Web（Wasm）入口与静态资源
+shared/src/                  共享业务、Miuix 页面、路由、播放器抽象
+shared/src@android/          Android 平台实现：MediaPlayer、前台服务、导入
+shared/src@wasmJs/           Web 平台实现：HTMLAudio、浏览器存储与导入
+shared/test@android/         Robolectric + Compose UI 测试
+docs/                        架构、设计与部署文档
+tools/                       开发与维护脚本（说明见 tools/README.md）
+licenses/                    第三方许可全文
+../NewNana-audio/            仓库外的音频素材目录（默认路径，不随 Git 分发）
+```
+
+核心入口：[MainScreen.kt](<shared/src/MainScreen.kt>) 管理 `NavDisplay` 路由、Pager 壳层、播放器与导入；[AppTheme.kt](<shared/src/theme/AppTheme.kt>) 将主题设置映射到 Miuix；[TrackList.kt](<shared/src/ui/components/TrackList.kt>) 与 [SearchDock.kt](<shared/src/ui/components/SearchDock.kt>) 提供共享曲目列表与搜索停靠栏。
+
+## 本地构建
+
+需要 JDK 25 与 Android SDK（API 37）。Windows 使用 `kotlin.bat`，macOS / Linux 使用 `./kotlin`。仓库不包含音频：要让内置曲目可播放，先把外部音频目录上传到 Cloudflare R2，并在 `shared/src/player/AudioEndpoint.kt` 填入实际 `AUDIO_BASE_URL`（步骤见 [docs/ASSETS.md](<docs/ASSETS.md>)）；占位地址下两端读取本地随包资源目录（`shared/composeResources/files/audio/`，已被 gitignore）。增删音频后运行 `python tools/gen_catalog.py` 更新 `shared/src/data/AudioCatalog.kt`。
+
+```powershell
+# Android Debug
+.\kotlin.bat build -m androidApp -p android
+
+# Android Release（未签名）
+.\kotlin.bat build -m androidApp -v release
+
+# Web Release
+.\kotlin.bat build -m webApp -v release
+
+# 共享代码测试（含 Robolectric + Compose UI 测试，无需模拟器）
+.\kotlin.bat test -m shared
+
+# 一键验证（仓库卫生 → shared 测试 → Web Release 构建/finalize → 浏览器烟雾 → Android Debug）
+python tools\verify_all.py
+# 可跳过单个阶段，例如只跑测试和 Web 烟雾：
+python tools\verify_all.py --skip android
+
+# Android Release 发布打包（补充许可文件并 zipalign）
+python tools\package_release.py
+
+# 本地运行 Web 版本
+.\kotlin.bat run -m webApp --port=8080 --no-open-browser
+```
+
+测试分三层：`shared/test` / `shared/test@android` 的 JVM 单测与 Robolectric Compose UI 测试（官方 `androidx.compose.ui.test.junit4.v2.createComposeRule`，无需模拟器）；`tools/verify_all.py` 串起仓库卫生检查、构建、后处理、浏览器烟雾与 Android 编译并在失败时立即停止；`tools/web_smoke_test.py` 用真实 Chromium/WebKit 验证最终静态产物，包括字体延迟与加载失败重试两种启动页状态（Kotlin Toolchain 0.15 暂不支持 wasmJs 测试目标）。
+
+`tools/check_hygiene.py` 单独校验仓库卫生：必填的隐藏配置文件与 `.github/workflows/`、禁止入库的本地隐藏目录与密钥文件、`.gitignore` 覆盖、工作流权限与写法、许可文件与 Web 字体来源说明的一致性、音频不随仓库分发且曲目清单有效，以及 Kotlin 未使用 import；它同时是 `verify_all.py` 的第一个阶段和 `lint.yml` 的独立 job。
+
+Web Release 产物位于 `build/tasks/_webApp_buildWasmJsAppWasmJsRelease/`；发布或本地验证静态产物前运行：
+
+```powershell
+python tools\finalize_web_dist.py
+```
+
+该脚本会做资源指纹化（`assets/*.<hash>.*`）、WASM/模块预加载、`_headers` 缓存策略、PWA manifest 与带版本号的 Service Worker。详细说明、部署步骤与发布注意事项见 [docs/DEPLOYMENT.md](<docs/DEPLOYMENT.md>)。
+
+## Web 部署
+
+仓库提供 GitHub Actions 工作流：`test.yml` 运行共享测试，`lint.yml` 跑仓库卫生检查与 ktlint 代码格式检查，`deploy-web.yml` 通过 `workflow_dispatch` 手动触发，构建 Web Release、运行 `tools/finalize_web_dist.py` 做资源指纹化、缓存/Service Worker 处理并附带许可文件，然后部署到 Cloudflare Pages（需在仓库 Secrets 配置 `CLOUDFLARE_API_TOKEN` 与 `CLOUDFLARE_ACCOUNT_ID`）。部署前会在产物中校验字体文件、哈希资产、`_headers`/`sw.js`、单文件大小和许可文件，并断言未打包任何音频。Web 端要求 Chrome / Edge 119+ 或 Safari / iOS Safari 18.2+（Kotlin/Wasm 需要 WasmGC）。
+
+内置音频不随代码仓库、APK 与 Web 站点分发，需要时上传到 Cloudflare R2 并在 `AUDIO_BASE_URL` 填写公共地址后由两端流式加载；配置桶、CORS、上传与访问域名见 [docs/ASSETS.md](<docs/ASSETS.md>)，曲目清单见 `shared/src/data/AudioCatalog.kt`。若只需本地缩小体积，可使用 [tools/slim_audio.py](<tools/slim_audio.py>) 转码（先运行不带参数的扫描预览），再重新上传到 R2。
+
+## 开源许可
+
+- 项目自有代码采用 [Apache License 2.0](<LICENSE>)，版权与归属见 [NOTICE](<NOTICE>)。
+- 第三方组件、字体与许可说明见 [THIRD_PARTY_NOTICES.md](<THIRD_PARTY_NOTICES.md>)，许可全文在 [licenses/](<licenses/>)。
+- 内置音频不随仓库分发，其版权归原作者及权利人所有，**不适用 Apache-2.0**；若自行托管或随安装包/站点分发音频，请先确认相应权利。
+
+## 文档
+
+- [架构说明](<docs/ARCHITECTURE.md>)
+- [设计系统与兼容性](<docs/DESIGN.md>)
+- [构建与部署](<docs/DEPLOYMENT.md>)
+- [音频素材管理](<docs/ASSETS.md>)
+- [合规与隐私](<docs/COMPLIANCE.md>)
+- [工具脚本说明](<tools/README.md>)
+- [第三方声明](<THIRD_PARTY_NOTICES.md>)

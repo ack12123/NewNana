@@ -1,0 +1,7 @@
+# Cloudflare Pages 配置（配合 .github/workflows/deploy-web.yml 使用）
+name = "newnana-web"
+compatibility_date = "2026-10-17"
+
+# Amper 0.15.0 的实际 Release 输出；与本地构建和 workflow 校验保持一致。
+# 构建命令：./kotlin build -m webApp -v release
+pages_build_output_dir = "build/tasks/_webApp_buildWasmJsAppWasmJsRelease"

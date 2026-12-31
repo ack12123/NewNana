@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  测试专用清单（仅 Android 本地 Robolectric 测试，不进入生产 APK）。
+
+  createComposeRule() 经 ActivityScenario 启动 androidx.activity.ComponentActivity，
+  但 Kotlin Toolchain 不会像 AGP 那样合并依赖清单，因此在这里显式声明该 Activity，
+  且关闭硬件加速，使 LocalView 如实报告软件窗口，由生产 AppTheme 自行选择
+  reduced-transparency（不覆写玻璃配置或已保存的模糊设置）。
+
+  Robolectric 4.18 的 DefaultManifestFactory 从测试 classpath 的
+  com/android/tools/test_config.properties 读取 android_merged_manifest 与
+  android_resource_apk；后者需是二进制清单 APK（见 ui-test-host.apk）。
+  test-manifest.xml 修改后运行：python tools/build_ui_test_host_apk.py
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.tutupai.newnana">
+
+    <application>
+        <activity
+            android:name="androidx.activity.ComponentActivity"
+            android:hardwareAccelerated="false" />
+    </application>
+</manifest>

@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+          xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- 后台播放：前台服务 + Android 13+ 通知权限；内置音频从 Cloudflare R2 流式加载 -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- 预测性返回由 Miuix NavDisplay 与系统返回回调处理；根页面仍交回系统返回桌面。
+         显式启用以便 Android 13/14 同样收到系统返回回调。
+         设置与导入记录只保存在本机，关闭系统备份以避免这些数据随云备份离开设备。 -->
+    <application
+            android:allowBackup="false"
+            android:enableOnBackInvokedCallback="true"
+            android:usesCleartextTraffic="false"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_round"
+            android:supportsRtl="true"
+            android:theme="@style/Theme.NewNana">
+        <activity
+                android:exported="true"
+                android:name=".MainActivity"
+                android:theme="@style/Theme.NewNana.Splash"
+                android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- AAR 预览工具不是应用入口，从正式清单中移除；测试宿主只由测试夹具注册。 -->
+        <activity android:name="org.jetbrains.androidx.compose.ui.tooling.PreviewActivity"
+                  tools:node="remove" />
+        <activity android:name="androidx.compose.ui.tooling.PreviewActivity"
+                  tools:node="remove" />
+
+        <!-- 媒体播放前台服务：切后台/锁屏继续播放，并提供通知栏与锁屏控制 -->
+        <service
+                android:name="com.tutupai.newnana.player.PlaybackService"
+                android:exported="false"
+                android:foregroundServiceType="mediaPlayback" />
+    </application>
+
+</manifest>

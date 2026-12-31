@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="432dp"
+    android:height="432dp"
+    android:viewportWidth="432"
+    android:viewportHeight="432">
+    <!-- 与启动器同源的蓝底白色双音符：内容居中在 288dp 安全区，兼容系统启动画面裁切。 -->
+    <path
+        android:fillColor="#3482FF"
+        android:pathData="M136,72 H296 A64,64 0 0 1 360,136 V296 A64,64 0 0 1 296,360 H136 A64,64 0 0 1 72,296 V136 A64,64 0 0 1 136,72 Z" />
+    <group
+        android:scaleX="0.5625"
+        android:scaleY="0.5625"
+        android:translateX="73.7"
+        android:translateY="72.3">
+        <path
+            android:pathData="M210,180 L352,140"
+            android:fillColor="#00000000"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="32"
+            android:strokeLineCap="round" />
+        <path
+            android:pathData="M210,180 L210,348 M352,140 L352,308"
+            android:fillColor="#00000000"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="32"
+            android:strokeLineCap="round" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M178,352 m-40,0 a40,40 0 1,0 80,0 a40,40 0 1,0 -80,0" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M320,312 m-40,0 a40,40 0 1,0 80,0 a40,40 0 1,0 -80,0" />
+    </group>
+</vector>

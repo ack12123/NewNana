@@ -1,0 +1,128 @@
+# 构建与部署
+
+## 环境要求
+
+- JDK 25（工具链测试参数依赖 JDK 24+ 的 `--enable-native-access`）
+- Android SDK：compile / target API 37，min API 33
+- Windows 使用 `kotlin.bat`，macOS / Linux 使用 `./kotlin`
+
+## 本地命令
+
+```powershell
+# Android Debug
+.\kotlin.bat build -m androidApp -p android
+
+# Android Release（未签名，产物在 build/tasks/_androidApp_buildAndroidRelease/）
+.\kotlin.bat build -m androidApp -v release
+
+# Web Release（产物在 build/tasks/_webApp_buildWasmJsAppWasmJsRelease/）
+.\kotlin.bat build -m webApp -v release
+
+# 共享测试（Robolectric + Compose UI，无需模拟器）
+.\kotlin.bat test -m shared
+
+# 本地运行 Web
+.\kotlin.bat run -m webApp --port=8080 --no-open-browser
+
+# 一键验证（仓库卫生 → shared 测试 → Web Release + finalize → 浏览器烟雾 → Android Debug）
+python tools\verify_all.py
+```
+
+`tools/verify_all.py` 会先运行 `tools/check_hygiene.py`，再自动在空闲回环端口启动 `serve_web.py`，跑完 Playwright 后回收服务进程；任一阶段失败立即停止并输出各阶段耗时。可用 `--skip hygiene|shared|web|android`、`--skip-smoke`、`--browsers`、`--channel`（`auto` 在 Windows 上优先使用已安装的 Edge）控制范围。只重跑现有 dist 的浏览器验证：`python tools/verify_all.py --skip shared --skip web --skip android`。
+
+`shared` 测试使用官方 Android Compose 测试 API（`androidx.compose.ui.test.junit4.v2.createComposeRule`）配合 Robolectric 在本机 JVM 运行。Kotlin Toolchain 不做 AGP 式的资源/清单合并，因此测试宿主信息由 `shared/testResources@android/` 显式提供：`com/android/tools/test_config.properties` 指向 `test-manifest.xml` 与经 aapt2 编译的最小二进制清单 `ui-test-host.apk`。修改 `test-manifest.xml`（例如增改测试 Activity）后运行 `python tools\build_ui_test_host_apk.py` 重新生成 APK；该 APK 只有 767 字节且不进生产包。
+
+Android 安装与日志：
+
+```powershell
+adb install -r build\tasks\_androidApp_buildAndroidDebug\gradle-project-debug.apk
+adb shell am start -n com.tutupai.newnana/.MainActivity
+```
+
+## Web 本地验证
+
+生成静态产物后先做资源指纹化与缓存/Service Worker 后处理，再用本地静态服务器验证：
+
+```powershell
+.\kotlin.bat build -m webApp -v release
+python tools\finalize_web_dist.py
+python tools\serve_web.py build/tasks/_webApp_buildWasmJsAppWasmJsRelease --port 8080
+```
+
+`tools/serve_web.py` 提供带单字节 Range 支持的本地静态服务器；配置真实 `AUDIO_BASE_URL` 后内置音频从 Cloudflare R2 加载（占位地址下回退到本地随包资源目录，仓库内不含音频），本地页面访问远程音频需要按 [ASSETS.md](<ASSETS.md>) 配置桶的公共访问、CORS 与 `AUDIO_BASE_URL`。它同时提供与生产一致的
+`/font-fallback/` 同源字体回退代理（转发到 `fonts.gstatic.com/s/`），仅用于生僻字按需回退。
+`finalize_web_dist.py` 会把核心 JS/WASM/CSS 移入 `assets/` 并按内容哈希命名、注入预加载、复制
+`_headers` / manifest / 图标以及 `LICENSE`、`NOTICE`、`THIRD_PARTY_NOTICES.md`、`licenses/`，并生成带构建版本与预缓存清单的 `sw.js`；重复运行是幂等的。
+
+浏览器烟雾测试（Kotlin Toolchain 0.15 暂不支持 wasmJs 测试目标，因此用 Playwright 直接测最终产物；除正常启动、Web 字体（MiSans 官方子集或 Noto 回退）WOFF2 200 与可访问性中文文本外，还会人为延后字体请求验证启动遮罩持续可见，并拦截全部字体请求验证错误提示、重试按钮与恢复网络后的重新载入）：
+
+```powershell
+python -m pip install playwright
+python -m playwright install chromium webkit
+python tools\serve_web.py --directory build\tasks\_webApp_buildWasmJsAppWasmJsRelease --port 8081
+# 另开终端：
+python tools\web_smoke_test.py --url http://127.0.0.1:8081/ --browsers chromium,webkit
+# 本机不想下载 Playwright 浏览器时可用已安装的 Edge 验证 Chromium：
+python tools\web_smoke_test.py --url http://127.0.0.1:8081/ --browsers chromium --channel msedge
+```
+
+Web 兼容与缓存约定：
+
+- 浏览器要求：Chrome / Edge 119+，Safari / iOS Safari 18.2+（Kotlin/Wasm 需要 WasmGC）。
+- `webApp/src/main.kt` 开启 `enableBrowserWindowInsets = true`，配合 `index.html` 的
+  `viewport-fit=cover`，由 Compose 1.13 将浏览器安全区 / 软键盘映射到标准 `WindowInsets`。
+- 生僻字回退字体通过 `fontFallbackUrl = "<origin>/font-fallback/"` 走同源代理；
+  Cloudflare Pages 由 `functions/font-fallback/[[path]].js` 转发到 `fonts.gstatic.com/s/` 并做边缘/浏览器缓存，
+  页面不会直接请求 Google Fonts 域名。
+- `_headers` 对 `/assets/*` 设置一年 `immutable`，`index.html` 与 `sw.js` 保持 `no-cache`，
+  `/composeResources/*`（Web 字体）缓存 30 天并允许 stale-while-revalidate；Service Worker
+  只缓存应用壳与字体，不拦截音频请求。内置音频由 Cloudflare R2 提供，需要配置 CORS。
+- 设置存储以 localStorage 为主、第一方 `newnana_*` 函数性 Cookie（`SameSite=Lax`，HTTPS 下
+  `Secure`）为镜像与降级；不使用跟踪 Cookie。
+
+## 发布 Web 到 Cloudflare Pages
+
+`.github/workflows/deploy-web.yml` 通过 `workflow_dispatch` 手动触发执行：
+
+1. 安装 JDK 25，缓存 Kotlin Toolchain 依赖；
+2. `./kotlin build -m webApp -v release` 构建静态站点；
+3. `python3 tools/finalize_web_dist.py` 做资源指纹化、预加载、缓存头、manifest、Service Worker，并把 `LICENSE` / `NOTICE` / `THIRD_PARTY_NOTICES.md` / `licenses/` 复制进发布目录；
+4. 校验 dist 中的 Wasm、Web 字体、哈希资产、`_headers`/`sw.js`、许可文件及单文件大小（≤ 25 MiB），并断言产物未打包任何音频文件（内置音频由 R2 提供）；
+5. 本地起 `serve_web.py`，用 Playwright 对最终 dist 跑 Chromium + WebKit 浏览器烟雾测试；
+6. 通过 `wrangler-action` 部署到 Cloudflare Pages 项目 `newnana-web`（连同根目录 `functions/` 的字体回退代理一起发布）。
+
+需要在仓库 Secrets 配置 `CLOUDFLARE_API_TOKEN` 和 `CLOUDFLARE_ACCOUNT_ID`。首次部署前在 Cloudflare Pages 创建同名项目；配置好 Secrets 并验证后，可自行把触发方式改回推送到 `main` 自动部署。
+Cloudflare Pages 使用 `wrangler pages deploy` 上传时才会同时部署 `functions/`；仪表盘直接上传静态目录不支持 Functions。
+音频桶、CORS、上传与 `AUDIO_BASE_URL` 的配置步骤见 [ASSETS.md](<ASSETS.md>)。
+
+**发布前提示：**
+
+- 仓库不包含音频：内置音频位于仓库外目录，不随仓库、APK 或 Web 产物分发；自行部署公开 R2 桶或对外分发含音频的安装包/站点前，请先确认音频权利。
+- 如只需压缩体积，可先运行 `python tools/slim_audio.py` 预览，再用 `--apply --ffmpeg <路径>` 应用（需要 ffmpeg 与 libmp3lame，原文件会先备份为 zip），然后重新上传到 R2。
+- Web 主字体使用 Xiaomi HyperOS / MIUI 官方默认字体 MiSans：按 Miuix 官方示例解析小米官方字体 CSS 并按需加载未修改的 WOFF2 子集（不随包分发、不本地修改或子集化）；官方 CDN 不可用时回退到随包 Noto Sans SC 可变字体子集（WOFF2，SIL OFL 1.1；可用 `python tools/subset_web_font.py --source <NotoSansSC[wght].ttf>` 重新生成，上游来源、哈希与字符覆盖见 `webApp/resources/fonts/PROVENANCE.md`）。Noto 同时用于生僻字 / emoji 按需回退，经同源 `/font-fallback/` 代理加载分片；OFL 许可全文位于 `licenses/OFL-1.1.txt` 并随站点发布。
+
+## Android Release 打包与签名
+
+`kotlin build -m androidApp -v release` 生成的原始 APK 未签名。使用发布脚本补充许可文件并执行 zipalign，也可同时签名：
+
+```powershell
+.\kotlin.bat build -m androidApp -v release
+python tools\package_release.py
+# 可选：同时签名（keystore 不要提交 Git；密码可放在 NEWNANA_KS_PASS / NEWNANA_KEY_PASS 环境变量）
+python tools\package_release.py --keystore my.jks --key-alias release
+# 单独校验某个 APK 是否已包含全部许可文件
+python tools\package_release.py --check deliverables\NewNana-release.apk
+```
+
+脚本默认读取 `build/tasks/_androidApp_buildAndroidRelease/gradle-project-release-unsigned.apk`，输出到 `deliverables/NewNana-release-unsigned.apk`（签名后另存为 `deliverables/NewNana-release.apk`）。处理会把 `LICENSE`、`NOTICE`、`THIRD_PARTY_NOTICES.md`、`licenses/` 放入 APK 的 `assets/licenses/`。对外发布的安装包应使用处理后的产物。
+
+## CI
+
+- `.github/workflows/test.yml`：推送与 PR 时运行 `./kotlin test -m shared`，配置 JDK 25 与 Android SDK（测试宿主配置与 APK 已随仓库提供，CI 无需额外 aapt2 步骤）。
+- `.github/workflows/lint.yml`：推送与 PR 时先运行 `python3 tools/check_hygiene.py`（隐藏配置与忽略规则、工作流、密钥扫描、许可文件与字体说明、音频不随仓库分发且曲库清单有效、Kotlin 未使用 import 等），再用 ktlint 1.8.0 按 `.editorconfig` 检查 Kotlin 代码格式（排除生成的 `AudioCatalog.kt`、`PinyinData.kt` 与 Robolectric `R.kt` 桩）。音频目录在仓库外，CI 不再重跑 `gen_catalog.py`，本地增删音频后需自行运行并提交 `AudioCatalog.kt`。
+- `.github/workflows/deploy-web.yml`：`workflow_dispatch` 手动触发时构建、finalize（含复制许可文件）、校验、跑 Chromium + WebKit 烟雾（含字体延迟/失败启动状态）并部署 Web。
+- 本地发布前推荐直接运行 `python tools/verify_all.py`，等价于手动执行上述仓库卫生检查、shared 测试、Web Release 构建与后处理、浏览器烟雾和 Android Debug 构建。
+
+合规义务、隐私与权限现状、发布前检查清单见 [COMPLIANCE.md](<COMPLIANCE.md>)。
+
+本地验证与线上部署相互独立；本地构建通过不代表线上部署已完成。

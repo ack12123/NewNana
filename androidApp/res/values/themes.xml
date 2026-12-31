@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Activity 自身主题：启动画面退出后由 SplashScreen 切到这里，窗口底色与 Miuix surface 一致。 -->
+    <style name="Theme.NewNana" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@color/splash_background</item>
+    </style>
+
+    <!-- Android 12+ 系统启动画面：蓝底白色双音符图标，退场后切换至 Theme.NewNana。 -->
+    <style name="Theme.NewNana.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/splash_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_animated</item>
+        <item name="windowSplashScreenAnimationDuration">560</item>
+        <item name="postSplashScreenTheme">@style/Theme.NewNana</item>
+        <item name="android:windowSplashScreenBehavior">icon_preferred</item>
+    </style>
+</resources>

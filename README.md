@@ -1,6 +1,7 @@
 # NewNana
 
 源码仓库：<https://github.com/ack12123/NewNana>
+在线体验（Web 版）：<https://ack12123.github.io/NewNana/>
 
 NewNana 是一个语音包播放器，使用 Kotlin Multiplatform 与 Compose Multiplatform 开发，同时提供 Android 与 Web（Kotlin/Wasm）版本。界面基于 Miuix 组件库构建，保留连续曲率平滑圆角、液态玻璃与悬浮底栏；Web 以 MiSans 官方 CSS 按需加载为主字体，随包仅打包 Noto Sans SC 回退字体子集（SIL OFL 1.1，来源与许可见 [PROVENANCE.md](<webApp/resources/fonts/PROVENANCE.md>)），不打包 Apple 字体或 SF Symbols 素材。内置音频不随仓库分发：在 `shared/src/player/AudioEndpoint.kt` 填入 Cloudflare R2 公共地址后两端远程加载；地址为占位符时回退到本地随包音频目录（该目录已被 gitignore，不进入仓库）。
 
@@ -88,7 +89,7 @@ python tools\finalize_web_dist.py
 
 ## Web 部署
 
-仓库提供 GitHub Actions 工作流：`test.yml` 运行共享测试，`lint.yml` 跑仓库卫生检查与 ktlint 代码格式检查，`deploy-web.yml` 通过 `workflow_dispatch` 手动触发，构建 Web Release、运行 `tools/finalize_web_dist.py` 做资源指纹化、缓存/Service Worker 处理并附带许可文件，然后部署到 Cloudflare Pages（需在仓库 Secrets 配置 `CLOUDFLARE_API_TOKEN` 与 `CLOUDFLARE_ACCOUNT_ID`）。部署前会在产物中校验字体文件、哈希资产、`_headers`/`sw.js`、单文件大小和许可文件，并断言未打包任何音频。Web 端要求 Chrome / Edge 119+ 或 Safari / iOS Safari 18.2+（Kotlin/Wasm 需要 WasmGC）。
+仓库提供 GitHub Actions 工作流：`test.yml` 运行共享测试，`lint.yml` 跑仓库卫生检查与 ktlint 代码格式检查；`deploy-pages.yml` 在推送 `main` 或手动触发时构建 Web Release、运行 `tools/finalize_web_dist.py` 并发布到 GitHub Pages（在线地址 <https://ack12123.github.io/NewNana/>，不需要额外密钥）；`deploy-web.yml` 通过 `workflow_dispatch` 手动触发，走同样的构建/finalize 流程后部署到 Cloudflare Pages（需在仓库 Secrets 配置 `CLOUDFLARE_API_TOKEN` 与 `CLOUDFLARE_ACCOUNT_ID`，并可使用 `functions/font-fallback` 字体回退代理）。部署前会在产物中校验字体文件、哈希资产、`_headers`/`sw.js`、单文件大小和许可文件，并断言未打包任何音频。Web 端要求 Chrome / Edge 119+ 或 Safari / iOS Safari 18.2+（Kotlin/Wasm 需要 WasmGC）。
 
 内置音频不随代码仓库、APK 与 Web 站点分发，需要时上传到 Cloudflare R2 并在 `AUDIO_BASE_URL` 填写公共地址后由两端流式加载；配置桶、CORS、上传与访问域名见 [docs/ASSETS.md](<docs/ASSETS.md>)，曲目清单见 `shared/src/data/AudioCatalog.kt`。若只需本地缩小体积，可使用 [tools/slim_audio.py](<tools/slim_audio.py>) 转码（先运行不带参数的扫描预览），再重新上传到 R2。
 

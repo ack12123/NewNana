@@ -120,6 +120,7 @@ python tools\package_release.py --check deliverables\NewNana-release.apk
 
 - `.github/workflows/test.yml`：推送与 PR 时运行 `./kotlin test -m shared`，配置 JDK 25 与 Android SDK（测试宿主配置与 APK 已随仓库提供，CI 无需额外 aapt2 步骤）。
 - `.github/workflows/lint.yml`：推送与 PR 时先运行 `python3 tools/check_hygiene.py`（隐藏配置与忽略规则、工作流、密钥扫描、许可文件与字体说明、音频不随仓库分发且曲库清单有效、Kotlin 未使用 import 等），再用 ktlint 1.8.0 按 `.editorconfig` 检查 Kotlin 代码格式（排除生成的 `AudioCatalog.kt`、`PinyinData.kt` 与 Robolectric `R.kt` 桩）。音频目录在仓库外，CI 不再重跑 `gen_catalog.py`，本地增删音频后需自行运行并提交 `AudioCatalog.kt`。
+- `.github/workflows/deploy-pages.yml`：推送 `main` 或手动触发时构建 Web Release、finalize 并发布到 GitHub Pages（<https://ack12123.github.io/NewNana/>，无需额外密钥）；GitHub Pages 不提供根目录 `functions/` 的 `/font-fallback/` 字体回退代理，其余功能一致。
 - `.github/workflows/deploy-web.yml`：`workflow_dispatch` 手动触发时构建、finalize（含复制许可文件）、校验、跑 Chromium + WebKit 烟雾（含字体延迟/失败启动状态）并部署 Web。
 - 本地发布前推荐直接运行 `python tools/verify_all.py`，等价于手动执行上述仓库卫生检查、shared 测试、Web Release 构建与后处理、浏览器烟雾和 Android Debug 构建。
 

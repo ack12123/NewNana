@@ -21,14 +21,11 @@ import com.tutupai.newnana.theme.LocalAppFontFamily
 import com.tutupai.newnana.theme.WebFontWarmup
 import com.tutupai.newnana.util.AppLog
 import com.tutupai.newnana.util.AppLogTag
-import com.tutupai.newnana.web.resources.Res
-import com.tutupai.newnana.web.resources.noto_sans_sc_vf
 import com.tutupai.newnana.webfont.MISANS_CSS_URL
+import com.tutupai.newnana.webfont.fetchBytesOrNull
 import com.tutupai.newnana.webfont.installMiSansWebFonts
 import kotlinx.browser.window
 import kotlinx.coroutines.CancellationException
-import org.jetbrains.compose.resources.getFontResourceBytes
-import org.jetbrains.compose.resources.getSystemResourceEnvironment
 
 @OptIn(ExperimentalComposeUiApi::class)
 fun main() {
@@ -128,25 +125,28 @@ private val WebFontWeightAxis =
         FontWeight.Bold to 700,
     )
 
-private suspend fun loadWebFontFamily(): FontFamily? =
-    try {
-        val bytes = getFontResourceBytes(getSystemResourceEnvironment(), Res.font.noto_sans_sc_vf)
-        FontFamily(
-            WebFontWeightAxis.map { (weight, wght) ->
-                Font(
-                    identity = "noto_sans_sc_vf_$wght",
-                    data = bytes,
-                    weight = weight,
-                    style = FontStyle.Normal,
-                    variationSettings = FontVariation.Settings(FontVariation.weight(wght)),
-                )
-            },
-        )
-    } catch (error: CancellationException) {
-        throw error
-    } catch (_: Throwable) {
-        null
-    }
+private const val NOTO_FONT_RESOURCE_PATH =
+    "composeResources/com.tutupai.newnana.web.resources/font/noto_sans_sc_vf.woff2"
+
+@OptIn(ExperimentalWasmJsInterop::class)
+@JsFun("function newnanaResolveAssetUrl(path) { return new URL(path, document.baseURI).href; }")
+private external fun resolveAssetUrl(path: String): String
+
+/** 按页面实际部署路径（根路径或 GitHub Pages 子路径）解析随包资源，避免子路径站点请求源站根目录 404。 */
+private suspend fun loadWebFontFamily(): FontFamily? {
+    val bytes = fetchBytesOrNull(resolveAssetUrl(NOTO_FONT_RESOURCE_PATH)) ?: return null
+    return FontFamily(
+        WebFontWeightAxis.map { (weight, wght) ->
+            Font(
+                identity = "noto_sans_sc_vf_$wght",
+                data = bytes,
+                weight = weight,
+                style = FontStyle.Normal,
+                variationSettings = FontVariation.Settings(FontVariation.weight(wght)),
+            )
+        },
+    )
+}
 
 @OptIn(ExperimentalWasmJsInterop::class)
 @JsFun("function newnanaNotifyReady() { if (typeof window.newnanaAppReady === 'function') window.newnanaAppReady(); }")

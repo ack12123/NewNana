@@ -42,7 +42,7 @@ fun main() {
         configure = {
             isA11YEnabled = true
             enableBrowserWindowInsets = true
-            fontFallbackUrl = "${window.location.origin}/font-fallback/"
+            fontFallbackUrl = webFontFallbackUrl(window.location.hostname)
         },
     ) {
         val fontFamilyResolver = LocalFontFamilyResolver.current
@@ -104,6 +104,20 @@ fun main() {
         }
     }
 }
+
+/**
+ * 生僻字/emoji 的远程回退字体走同源 `/font-fallback/` 代理，该代理由 Cloudflare Pages Functions 提供；
+ * GitHub Pages 等纯静态托管没有它，置空以免每次回退都产生 404 请求（常规字符仍由随包 Noto 子集覆盖）。
+ */
+internal fun webFontFallbackUrl(
+    hostname: String,
+    origin: String = window.location.origin,
+): String? =
+    if (hostname.lowercase().endsWith(".github.io")) {
+        null
+    } else {
+        "$origin/font-fallback/"
+    }
 
 /** 回退用 Noto Sans SC 可变字体：wght 轴 100–900，映射 Regular / Medium / SemiBold / Bold 四档。 */
 private val WebFontWeightAxis =

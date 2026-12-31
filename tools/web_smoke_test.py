@@ -117,6 +117,21 @@ def _clean_error(text: str) -> str:
     return re.sub(r'\s+', ' ', text).strip()
 
 
+def _is_optional_external_font(url: str) -> bool:
+    """MiSans 官方 CDN 字体是可失败的增强资源：失败时应用回退随包 Noto 子集或跳过该分片。"""
+    return MISANS_HOST in (url or '').lower()
+
+
+def _ignorable_console_error(message, text: str) -> bool:
+    # WebKit reports unsupported Chrome-only viewport hints as console errors.
+    if 'ResizeObserver' in text or 'interactive-widget' in text:
+        return True
+    location = getattr(message, 'location', None)
+    url = location.get('url', '') if isinstance(location, dict) else ''
+    # 资源加载失败的 console error 带请求 URL；MiSans CDN 连接抖动不应判失败。
+    return _is_optional_external_font(url) and 'Failed to load resource' in text
+
+
 def _launch_browser(playwright, browser_name: str, args):
     launcher = getattr(playwright, browser_name)
     launch_kwargs = {'headless': True}
@@ -125,13 +140,16 @@ def _launch_browser(playwright, browser_name: str, args):
     return launcher.launch(**launch_kwargs)
 
 
-def _new_context(browser, args):
-    return browser.new_context(
-        viewport={'width': 1100, 'height': 800},
-        device_scale_factor=1,
-        locale='zh-CN',
-        color_scheme='light',
-    )
+def _new_context(browser, args, *, block_service_workers: bool = False):
+    kwargs = {
+        'viewport': {'width': 1100, 'height': 800},
+        'device_scale_factor': 1,
+        'locale': 'zh-CN',
+        'color_scheme': 'light',
+    }
+    if block_service_workers:
+        kwargs['service_workers'] = 'block'
+    return browser.new_context(**kwargs)
 
 
 CANVAS_READY_JS = """() => document.body.classList.contains('app-ready')
@@ -231,8 +249,7 @@ def run_browser(playwright, browser_name: str, args) -> list[str]:
     def on_console(message):
         if message.type == 'error':
             text = _clean_error(message.text)
-            # WebKit reports unsupported Chrome-only viewport hints as console errors.
-            if 'ResizeObserver' not in text and 'interactive-widget' not in text:
+            if not _ignorable_console_error(message, text):
                 console_errors.append(text)
 
     def on_page_error(error):
@@ -241,6 +258,8 @@ def run_browser(playwright, browser_name: str, args) -> list[str]:
             page_errors.append(text)
 
     def on_request_failed(request):
+        if _is_optional_external_font(request.url):
+            return
         failure = request.failure or ''
         if 'net::ERR_ABORTED' not in failure:
             failed_requests.append(f'{request.url} ({failure})')
@@ -398,7 +417,9 @@ def check_delayed_font_startup(playwright, browser_name: str, args) -> None:
 def check_font_failure_recovery(playwright, browser_name: str, args) -> None:
     """字体加载失败时停在可重试错误页，不露出缺字画布；恢复网络后重载可进入应用。"""
     browser = _launch_browser(playwright, browser_name, args)
-    context = _new_context(browser, args)
+    # HTTPS 站点注册的 Service Worker 会从预缓存返回随包 Noto 子集、绕过 page.route，
+    # 这里禁用 SW 以真实模拟“所有字体来源都失败”。
+    context = _new_context(browser, args, block_service_workers=True)
     page = context.new_page()
     failures: list[str] = []
     error_state = None
@@ -571,6 +592,8 @@ def check_core_interactions(playwright, browser_name: str, args) -> None:
             page_errors.append(text)
 
     def on_request_failed(request):
+        if _is_optional_external_font(request.url):
+            return
         failure = request.failure or ''
         if 'net::ERR_ABORTED' not in failure:
             failed_requests.append(f'{request.url} ({failure})')

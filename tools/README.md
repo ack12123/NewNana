@@ -13,6 +13,7 @@
 | `check_hygiene.py` | 仓库卫生门禁：必填的隐藏配置与工作流是否入库、本机隐藏目录是否被忽略、工作流权限与依赖版本固定、密钥/TODO 扫描、许可文件与 Web 字体来源说明、音频不随仓库分发且曲库清单有效、文档不得写死音频数量、Python 语法与 Kotlin 未使用 import；另校验测试文件命名/布局、必备工具脚本、冒烟基线 JSON 有效性，并分类未跟踪生成物与源码残留（`--strict-untracked` 时未跟踪源码也判失败）。 |
 | `verify_all.py` | 一键验证流程：仓库卫生 → shared 分层单测与 Robolectric 组件测试 → Web Release 构建与 finalize → 自动起停本地服务跑浏览器冒烟 / 交互回归 → Android Debug 构建；支持 `--skip`、`--skip-smoke`、`--skip-interactions`、`--record-web-baseline` 等阶段与基线开关，失败即停并统计耗时。 |
 | `finalize_web_dist.py` | Web Release 后处理：资源指纹、预加载、`_headers`、manifest、Service Worker 版本号，并把 `LICENSE` / `NOTICE` / `THIRD_PARTY_NOTICES.md` / `licenses/` 复制进 dist；保留随包音频供 Workers Static Assets 同源提供。 |
+| `test_finalize_web_dist.py` | `finalize_web_dist.py` 的 Python 回归单测（JS 依赖改写后再计算哈希、不重复生成字体样式表或 WASM preload）；运行：`python -m unittest discover -s tools -p "test_*.py" -v`。 |
 | `package_release.py` | Android Release 发布打包：补充许可文件、zipalign 与可选签名。 |
 | `sync_license_texts.py` | 把 `licenses/*.txt` 的四份许可全文同步为 `shared/src/feature/settings/license/` 下的 Kotlin 常量，供应用内离线查看；修改许可文件后必须运行，`check_hygiene.py` 会校验一致性。 |
 | `subset_web_font.py` | 按实际渲染字符子集化 Noto Sans SC（SIL OFL 1.1）并生成 Web 内嵌 WOFF2 字体；需 `fonttools` 和 `brotli`。 |

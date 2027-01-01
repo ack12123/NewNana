@@ -28,15 +28,20 @@ private const val MAX_GLYPH_CORRECTION_ENTRIES = 64
 private data class GlyphCorrectionKey(
     val text: String,
     val style: TextStyle,
-    val density: Density,
+    val density: Float,
+    val fontScale: Float,
     val layoutDirection: LayoutDirection,
 )
 
 /**
- * 单字形光学居中：用与 Text 相同样式离屏栅格化一次，扫描真实字形墨迹包围盒，
- * 再把绘制位置平移“布局框中心 - 墨迹中心”，使字形相对父 Box 圆心真正居中。
- * 不依赖布局框或基线近似，覆盖侧边距、上下行高度量差异（如 J/W/M/I）。
- * 同一实例内按（文字、样式、密度、排版方向）有界缓存补偿量，拖动切换字母时不重复测量。
+ * 组合线程级有界缓存：避免索引气泡/选中徽章随手势反复挂载卸载时丢弃缓存、
+ * 重复执行离屏栅格化与像素回读（`toPixelMap`）。
+ */
+private val glyphCorrectionCache = LinkedHashMap<GlyphCorrectionKey, Offset>()
+
+/**
+ * 单字形光学居中：离屏栅格化一次并扫描墨迹包围盒，将绘制位置平移“布局框中心 - 墨迹中心”。
+ * 按（文字、样式、密度、字号缩放、排版方向）有界缓存补偿量，拖动切换字母时不重复测量。
  */
 @Composable
 internal fun OpticallyCenteredLetter(
@@ -48,14 +53,13 @@ internal fun OpticallyCenteredLetter(
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
-    val cache = remember(measurer) { LinkedHashMap<GlyphCorrectionKey, Offset>() }
-    val key = GlyphCorrectionKey(text, style, density, layoutDirection)
+    val key = GlyphCorrectionKey(text, style, density.density, density.fontScale, layoutDirection)
     val correction =
         remember(key) {
-            cache[key]
+            glyphCorrectionCache[key]
                 ?: measureGlyphCorrection(text, style, density, layoutDirection, measurer).also { measured ->
-                    if (cache.size >= MAX_GLYPH_CORRECTION_ENTRIES) cache.clear()
-                    cache[key] = measured
+                    if (glyphCorrectionCache.size >= MAX_GLYPH_CORRECTION_ENTRIES) glyphCorrectionCache.clear()
+                    glyphCorrectionCache[key] = measured
                 }
         }
     Text(

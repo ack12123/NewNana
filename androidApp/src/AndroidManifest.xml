@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
           xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- 后台播放：前台服务 + Android 13+ 通知权限；内置音频从 Cloudflare R2 流式加载 -->
+    <!-- 后台播放：前台服务 + Android 13+ 通知权限；配置远程 AUDIO_BASE_URL 时需联网加载音频 -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />

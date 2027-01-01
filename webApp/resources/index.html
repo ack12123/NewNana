@@ -16,8 +16,7 @@
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%233482FF'/%3E%3Cg stroke='%23fff' stroke-width='32' stroke-linecap='round' fill='none'%3E%3Cpath d='M210 180l142-40M210 180v168M352 140v168'/%3E%3C/g%3E%3Ccircle cx='178' cy='352' r='40' fill='%23fff'/%3E%3Ccircle cx='320' cy='312' r='40' fill='%23fff'/%3E%3C/svg%3E">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
-    <!-- 启动页使用随包 Noto，避免远程 MiSans CSS 阻塞首屏；MiSans 仍由应用按需加载。 -->
-    <link rel="preconnect" href="https://i02.appmifile.com" crossorigin>
+    <!-- 启动页使用随包 Noto；MiSans CDN 仅在非 GitHub Pages 域名按需预连接并加载。 -->
     <link type="text/css" rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -52,19 +51,32 @@
                     event.preventDefault();
                 }, { passive: false, capture: true });
             });
-            // 触屏等仍可能触发 pinch 的路径：一旦视口被捏合放大，只自动重载恢复一次，
-            // 避免某些环境重载后仍保留缩放比例时陷入反复刷新。
+            // 触屏等仍可能触发 pinch 的路径：加短防抖并放宽阈值，避开 iOS 旋转/键盘切换时的短暂浮点抖动。
+            // 一旦确认仍被捏合放大，只自动重载恢复一次，避免陷入反复刷新。
             if (window.visualViewport) {
                 const recoveryKey = 'newnana-pinch-recovery';
-                if (window.visualViewport.scale <= 1.01) sessionStorage.removeItem(recoveryKey);
+                const pinchThreshold = 1.05;
+                let recoveryTimer = null;
+                if (window.visualViewport.scale <= pinchThreshold) sessionStorage.removeItem(recoveryKey);
                 window.visualViewport.addEventListener('resize', function () {
-                    if (window.visualViewport.scale <= 1.01) {
+                    if (recoveryTimer !== null) {
+                        clearTimeout(recoveryTimer);
+                        recoveryTimer = null;
+                    }
+                    if (window.visualViewport.scale <= pinchThreshold) {
                         sessionStorage.removeItem(recoveryKey);
                         return;
                     }
-                    if (sessionStorage.getItem(recoveryKey) === '1') return;
-                    sessionStorage.setItem(recoveryKey, '1');
-                    window.location.reload();
+                    recoveryTimer = setTimeout(function () {
+                        recoveryTimer = null;
+                        if (window.visualViewport.scale <= pinchThreshold) {
+                            sessionStorage.removeItem(recoveryKey);
+                            return;
+                        }
+                        if (sessionStorage.getItem(recoveryKey) === '1') return;
+                        sessionStorage.setItem(recoveryKey, '1');
+                        window.location.reload();
+                    }, 150);
                 });
             }
         })();
@@ -132,6 +144,15 @@
 
             if (typeof WebAssembly !== 'object' || typeof WebAssembly.instantiateStreaming !== 'function') {
                 showStartupFailure('当前浏览器不支持 WebAssembly。' + browserHint);
+            }
+
+            // GitHub Pages 直接使用随包 Noto，不需要提前建立 MiSans CDN TLS 连接。
+            if (!location.hostname.toLowerCase().endsWith('.github.io')) {
+                const preconnect = document.createElement('link');
+                preconnect.rel = 'preconnect';
+                preconnect.href = 'https://i02.appmifile.com';
+                preconnect.crossOrigin = '';
+                document.head.appendChild(preconnect);
             }
 
             // 仅 HTTPS 生产环境注册 Service Worker；本地 file:// 或调试服务不会缓存旧产物。

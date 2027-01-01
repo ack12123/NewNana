@@ -3,7 +3,6 @@ package com.tutupai.newnana.player
 import com.tutupai.newnana.util.AppLog
 import com.tutupai.newnana.util.AppLogTag
 import kotlinx.browser.document
-import kotlinx.browser.window
 import org.w3c.dom.HTMLAudioElement
 import org.w3c.dom.url.URL
 import org.w3c.files.Blob
@@ -22,6 +21,32 @@ private external fun ensureAudioBlob(
     blob: Blob,
     mime: String,
 ): Blob
+
+@JsFun(
+    "() => (typeof AbortController === 'function') ? new AbortController() : null",
+)
+private external fun createAbortController(): JsAny?
+
+@JsFun(
+    "(controller) => { if (controller && typeof controller.abort === 'function') controller.abort(); }",
+)
+private external fun abortRequest(controller: JsAny?)
+
+@JsFun(
+    "(url, controller, onOk, onErr) => { " +
+        "const options = controller ? { signal: controller.signal } : undefined; " +
+        "fetch(url, options)" +
+        ".then(response => { if (!response.ok) throw new Error('HTTP ' + response.status); return response.blob(); })" +
+        ".then(blob => onOk(blob))" +
+        ".catch(error => onErr(error)); " +
+        "}",
+)
+private external fun fetchAudioBlob(
+    url: String,
+    controller: JsAny?,
+    onOk: (Blob) -> Unit,
+    onErr: (JsAny?) -> Unit,
+)
 
 private fun audioMimeType(path: String): String =
     when (path.substringAfterLast('.', "").lowercase()) {
@@ -43,19 +68,15 @@ private fun bundledAudioUrl(path: String): String {
 private fun resolvedAudioUrl(path: String): String = if (builtInAudioUsesBundledResources) bundledAudioUrl(path) else audioUrl(path)
 
 /**
- * 基于 HTMLAudioElement 的播放引擎，音频从 Cloudflare R2 按曲库相对路径远程加载（[audioUrl]）。
+ * 基于 HTMLAudioElement 的播放引擎。默认读取站点同源 Workers Static Assets 中的内置音频，
+ * 若配置了远程 `AUDIO_BASE_URL` 则改走远程 HTTPS 加载。
  *
  * 部分静态托管对 Range 请求可能返回 200 全量而不是 206，浏览器无法原生 seek（拖动后总从头播放）。
- * 用户首次拖动进度条时再把当前音频整包取回成 Blob URL 并在 loadedmetadata 后跳转：
- * Blob URL 在内存中可随机访问，不依赖托管方的 Range 支持；跨域 fetch 需要音频桶开放 CORS。
- *
- * Web 优化要点：
- * - 不在每次播放后预取整包 Blob，避免正常播放产生双倍流量；只有真正 seek 才拉取；
+ * 仅在用户首次拖动进度条时把当前音频整包取回成 Blob URL 并在 `loadedmetadata` 后跳转：
+ * - 不在每次播放后预取整包 Blob，避免正常播放产生双倍流量；
  * - `playsinline` / `webkit-playsinline` 让 iOS WebKit 留在页面内播放；
- * - 切换 Blob 源后等待 `loadedmetadata` 再设置 `currentTime`，避免 Safari 在时长未知时
- *   忽略或拒绝跳转；
- * - 服务器未给出正确音频 MIME（例如大写 `.MP3` 被标成 octet-stream）时在客户端补正 Blob 类型，
- *   避免 WebKit 拒绝播放 Blob URL。
+ * - 切到 Blob 源后等待 `loadedmetadata` 再设置 `currentTime`，兼容 Safari；
+ * - 服务端未返回正确音频 MIME（如 `octet-stream`）时补正 Blob 类型，避免 WebKit 拒播。
  */
 class WasmAudioEngine : AudioEngine {
     private val audio: HTMLAudioElement =
@@ -65,6 +86,7 @@ class WasmAudioEngine : AudioEngine {
     private var blobUrl: String? = null
     private var blobAttached = false
     private var blobRequestInFlight = false
+    private var blobFetchController: JsAny? = null
     private var pendingSeekMs: Long? = null
     private var deferredSeekMs: Long? = null
     private var resumeAfterDeferredSeek = false
@@ -113,10 +135,10 @@ class WasmAudioEngine : AudioEngine {
 
     override fun release() {
         generation++
+        cancelBlobFetch()
         pendingSeekMs = null
         deferredSeekMs = null
         resumeAfterDeferredSeek = false
-        blobRequestInFlight = false
         revokeBlobUrl()
         audio.pause()
     }
@@ -126,10 +148,10 @@ class WasmAudioEngine : AudioEngine {
         title: String,
     ) {
         generation++
+        cancelBlobFetch()
         pendingSeekMs = null
         deferredSeekMs = null
         resumeAfterDeferredSeek = false
-        blobRequestInFlight = false
         revokeBlobUrl()
         streamUrl = resolvedAudioUrl(path)
         audio.src = streamUrl
@@ -166,13 +188,19 @@ class WasmAudioEngine : AudioEngine {
     override fun stop() {
         AppLog.i(AppLogTag.AUDIO) { "WebAudio.stop" }
         generation++
+        cancelBlobFetch()
         pendingSeekMs = null
         deferredSeekMs = null
         resumeAfterDeferredSeek = false
-        blobRequestInFlight = false
         audio.pause()
         audio.currentTime = START_POSITION_SECONDS
         revokeBlobUrl()
+    }
+
+    private fun cancelBlobFetch() {
+        blobFetchController?.let(::abortRequest)
+        blobFetchController = null
+        blobRequestInFlight = false
     }
 
     override fun seekTo(positionMs: Long) {
@@ -195,33 +223,28 @@ class WasmAudioEngine : AudioEngine {
     private fun loadBlobForSeek() {
         val expectedGeneration = generation
         val sourceUrl = streamUrl
-        window
-            .fetch(sourceUrl)
-            .then { response ->
-                if (!response.ok) throw IllegalStateException("HTTP ${response.status}")
-                response
-                    .blob()
-                    .then { blob ->
-                        if (expectedGeneration == generation) {
-                            val playable = ensureAudioBlob(blob, audioMimeType(sourceUrl))
-                            val objectUrl = URL.createObjectURL(playable)
-                            blobUrl = objectUrl
-                            blobRequestInFlight = false
-                            AppLog.i(AppLogTag.AUDIO) { "WebAudio 整包 Blob 缓存完成（seek 内存随机访问可用）" }
-                            val targetMs = pendingSeekMs
-                            pendingSeekMs = null
-                            if (targetMs != null) applyBlobSeek(objectUrl, targetMs)
-                        }
-                        null
-                    }.catch<JsAny?> { error ->
-                        blobLoadFailed(expectedGeneration, error)
-                        null
-                    }.let { }
-                null
-            }.catch<JsAny?> { error ->
+        val controller = createAbortController()
+        blobFetchController = controller
+        fetchAudioBlob(
+            url = sourceUrl,
+            controller = controller,
+            onOk = { blob ->
+                if (expectedGeneration == generation) {
+                    blobFetchController = null
+                    val playable = ensureAudioBlob(blob, audioMimeType(sourceUrl))
+                    val objectUrl = URL.createObjectURL(playable)
+                    blobUrl = objectUrl
+                    blobRequestInFlight = false
+                    AppLog.i(AppLogTag.AUDIO) { "WebAudio 整包 Blob 缓存完成（seek 内存随机访问可用）" }
+                    val targetMs = pendingSeekMs
+                    pendingSeekMs = null
+                    if (targetMs != null) applyBlobSeek(objectUrl, targetMs)
+                }
+            },
+            onErr = { error ->
                 blobLoadFailed(expectedGeneration, error)
-                null
-            }.let { }
+            },
+        )
     }
 
     private fun blobLoadFailed(
@@ -229,6 +252,7 @@ class WasmAudioEngine : AudioEngine {
         error: JsAny?,
     ) {
         if (expectedGeneration != generation) return
+        blobFetchController = null
         blobRequestInFlight = false
         pendingSeekMs = null
         deferredSeekMs = null

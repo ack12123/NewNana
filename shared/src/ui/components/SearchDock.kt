@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,6 +55,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  */
 private val SearchIconSize = 20.dp
 private val SearchIconPadding = DpSize(width = UiSpacing.Lg, height = UiSpacing.XsPlus)
+private val SearchDockShape = GlassShape(PlayerDockSpec.SearchCorner)
 
 @Composable
 fun SearchDock(
@@ -72,6 +74,18 @@ fun SearchDock(
     val colors = MiuixTheme.colorScheme
     val glassMaterial = rememberGlassMaterial()
     val text = state.text.toString()
+    val panelBackground =
+        remember(backdrop, style, glassMaterial, stroke, colors.surfaceContainerHigh) {
+            Modifier.glassPanel(
+                backdrop = backdrop,
+                shape = SearchDockShape,
+                style = style,
+                material = glassMaterial,
+                stroke = stroke,
+                shadow = GlassShadows.Regular,
+                fallback = Modifier.background(colors.surfaceContainerHigh),
+            )
+        }
 
     LaunchedEffect(state) {
         var previous = state.text.toString()
@@ -84,9 +98,11 @@ fun SearchDock(
         }
     }
 
-    LaunchedEffect(text, expanded, resultCount, totalCount) {
-        if (text.isNotBlank()) {
-            AppLog.i(AppLogTag.SEARCH) { "搜索 query=\"$text\" 面板展开=$expanded 匹配=$resultCount/$totalCount" }
+    if (AppLog.isDebugBuild) {
+        LaunchedEffect(text, expanded, resultCount, totalCount) {
+            if (text.isNotBlank()) {
+                AppLog.i(AppLogTag.SEARCH) { "搜索 query=\"$text\" 面板展开=$expanded 匹配=$resultCount/$totalCount" }
+            }
         }
     }
 
@@ -96,15 +112,7 @@ fun SearchDock(
                 Modifier
                     .fillMaxWidth()
                     .height(PlayerDockSpec.SearchHeight)
-                    .glassPanel(
-                        backdrop = backdrop,
-                        shape = GlassShape(PlayerDockSpec.SearchCorner),
-                        style = style,
-                        material = glassMaterial,
-                        stroke = stroke,
-                        shadow = GlassShadows.Regular,
-                        fallback = Modifier.background(colors.surfaceContainerHigh),
-                    ),
+                    .then(panelBackground),
             contentAlignment = Alignment.Center,
         ) {
             GlassTextField(

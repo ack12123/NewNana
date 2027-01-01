@@ -18,7 +18,7 @@ import java.util.concurrent.Executors
 
 actual fun createAudioEngine(): AudioEngine = AndroidAudioEngine(PlatformContext.appContext)
 
-/** 解析完成的内置/导入音频数据源；随包资源走 AssetFileDescriptor，导入曲目走本地路径，R2 配置走 URL。 */
+/** 解析完成的内置/导入音频数据源：随包资源走 AssetFileDescriptor，导入曲目走本地路径，远程地址走 URL。 */
 private sealed interface ResolvedAudioSource {
     data class RemoteUrl(
         val url: String,
@@ -34,12 +34,12 @@ private sealed interface ResolvedAudioSource {
 }
 
 /**
- * 基于 MediaPlayer 的播放引擎：内置曲目从 Cloudflare R2 远程加载（[audioUrl]），
+ * 基于 MediaPlayer 的播放引擎：内置曲目默认读取随包资源，配置远程 `AUDIO_BASE_URL` 时走 [audioUrl]；
  * 导入曲目直接播放应用私有目录下的本地文件。
  *
- * - 数据源解析（URL 拼接 / 导入文件校验）在后台单线程完成，焦点由 [AudioFocusController] 管理；
- * - MediaPlayer 的创建、prepareAsync 与回调始终留在主线程；
- * - 通过播放意图（`wantPlaying`）与准备状态（`prepared`）处理准备期间暂停/恢复，避免用户已暂停却继续出声；
+ * - 数据源解析在后台单线程完成，焦点由 [AudioFocusController] 管理；
+ * - MediaPlayer 的创建、prepareAsync 与回调留在主线程；
+ * - 通过 `wantPlaying` 与 `prepared` 处理准备期间暂停/恢复，防止暂停后仍继续出声；
  * - 通过完成/错误监听上报异步结果，`release` 释放原生资源与前台服务。
  */
 class AndroidAudioEngine internal constructor(

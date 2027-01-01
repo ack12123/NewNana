@@ -78,7 +78,7 @@ internal const val ABOUT_OS3_BG_SHADER: String = """
         }
 
         float oppositeNoise = smoothstep(0., 1., noiseValue);
-        color.rgb /= color.a;
+        color.rgb /= max(color.a, 1.0e-5);
         vec3 hsv = rgb2hsv(color.rgb);
         hsv.y = mix(hsv.y, 0.0, oppositeNoise * uSaturateOffset);
         color.rgb = hsv2rgb(hsv);

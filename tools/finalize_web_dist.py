@@ -282,8 +282,8 @@ def render_service_worker(root: Path, resources: Path, mapping: dict[str, str]) 
     build_id = hashlib.sha256("\n".join(digest_source).encode("utf-8")).hexdigest()[:12]
 
     template = (resources / "sw.js").read_text(encoding="utf-8")
-    rendered = template.replace("__NENANA_BUILD__", build_id).replace(
-        "__NENANA_PRECACHE__", json.dumps(precache, ensure_ascii=False)
+    rendered = template.replace("__NEWNANA_BUILD__", build_id).replace(
+        "__NEWNANA_PRECACHE__", json.dumps(precache, ensure_ascii=False)
     )
     (root / "sw.js").write_text(rendered, encoding="utf-8", newline="\n")
 

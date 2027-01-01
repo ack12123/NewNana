@@ -15,8 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -252,8 +250,7 @@ internal fun PlayerPopupStopButton(
                         (stopCenterX - actionButtonSize / 2).roundToPx(),
                         (btnCenterY - actionButtonSize / 2).roundToPx(),
                     )
-                }.size(actionButtonSize)
-                .semantics { contentDescription = "停止播放" },
+                }.size(actionButtonSize),
         backgroundColor = colors.secondaryVariant,
         cornerRadius = actionButtonSize / 2,
         minWidth = actionButtonSize,

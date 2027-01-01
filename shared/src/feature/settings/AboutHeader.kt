@@ -43,8 +43,8 @@ private val LogoPaddingTop = 40.dp
 private val LogoContentTop = 52.dp
 
 /**
- * 关于页首屏的悬浮应用标识：白底方圆图标、35sp 粗体名称与版本号。
- * 图标、名称、版本号随滚动进度分段淡出并轻微缩小，名称在模糊开启时叠加官方同款纹理玻璃。
+ * 关于页首屏的悬浮应用标识：主色方圆图标、35sp 粗体名称与版本号。
+ * 图标、名称、版本号随滚动进度分段淡出并轻微缩小，名称在模糊开启时叠加纹理玻璃。
  */
 @Composable
 internal fun AboutHeader(

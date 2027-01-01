@@ -3,8 +3,8 @@ package com.tutupai.newnana.data
 enum class TrackSource { Bundled, Imported }
 
 /**
- * [path] 为播放源标识：内置音频是音频桶根目录（R2）下的相对路径，
- * 导入音频是 [IMPORTED_PATH_PREFIX] 加上存储引用（Android 为文件绝对路径）。
+ * [path] 为播放源标识：内置音频为音频根目录下的相对路径，
+ * 导入音频为 [IMPORTED_PATH_PREFIX] 加上存储引用（Android 为文件绝对路径）。
  */
 data class Track(
     val name: String,

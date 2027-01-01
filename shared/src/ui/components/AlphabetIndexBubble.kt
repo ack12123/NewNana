@@ -23,7 +23,7 @@ import kotlin.math.roundToInt
 
 private val BubbleShape = GlassShape(IndexBarBubbleSize / 2, extension = 1f)
 
-/** 字母索引左侧正圆气泡：Miuix 全局主题玻璃（primary 颜色层）+ onPrimary 字母，垂直跟随按下字母。 */
+/** 字母索引左侧正圆气泡：中性主题玻璃 + primary 字母，垂直跟随按下字母。 */
 @Composable
 internal fun AlphabetIndexBubble(
     letter: Char,

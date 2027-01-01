@@ -106,8 +106,9 @@ fun MainScreen() {
     }
 
     val playerPopupState = rememberPlayerPopupState()
+    val openPlayerSheet = remember(playerPopupState) { { playerPopupState.expand() } }
 
-    CompositionLocalProvider(LocalOpenPlayerSheet provides { playerPopupState.expand() }) {
+    CompositionLocalProvider(LocalOpenPlayerSheet provides openPlayerSheet) {
         BackGestureBridge(
             enabled = {
                 stack.size > 1 ||

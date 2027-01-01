@@ -59,12 +59,10 @@ private const val SELECTION_SPRING_RESPONSE = 0.24f
 
 /**
  * 右侧字母索引条：
- * - 底衬胶囊、选中徽章与拖拽气泡都使用 MiuixTheme 全局玻璃样式与材质（明暗/模糊档位/玻璃不透明度），
- *   徽章与气泡以主题 primary 作官方 SrcOver 颜色层、onPrimary 文字，胶囊保持中性主题玻璃；
+ * - 底衬胶囊、选中徽章与拖拽气泡统一复用全局中性玻璃样式与材质，字母本身使用主题 primary 强调；
  * - 细等距刻度字母 + 拖动时正圆徽章与左侧正圆气泡，气泡垂直跟随当前按下字母；
  * - activeLetter 只从可见刻度集合中命中；
- * - 底衬胶囊直接占满含上下留白的容器高度（顶部 [RailPaddingTop]、底部 [RailPaddingBottom]），
- *   上下留白对称，使首字母 A 与末尾 `#` 的选中徽章距胶囊边缘保持相同间距。
+ * - 底衬胶囊占满含对称上下留白的容器高度（[RailPaddingTop] / [RailPaddingBottom]）。
  */
 @Composable
 internal fun AlphabetIndexBar(

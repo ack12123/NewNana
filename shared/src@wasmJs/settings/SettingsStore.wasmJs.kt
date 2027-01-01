@@ -52,8 +52,10 @@ actual object SettingsStore {
         value: String,
     ) {
         val localStored = runCatching { storage.setItem(key, value) }.isSuccess
+        if (localStored) return
+        // localStorage 不可用时再退回第一方功能性 Cookie，避免正常请求头持续携带多余设置 Cookie。
         val cookieStored = writeCookie(key, value)
-        if (!localStored && !cookieStored) {
+        if (!cookieStored) {
             AppLog.w(TAG, "写入设置失败（localStorage 与 Cookie 均不可用）：$key", null)
         }
     }

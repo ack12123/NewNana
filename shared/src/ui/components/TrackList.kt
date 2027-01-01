@@ -120,11 +120,11 @@ private fun WaveCanvas(
                 .semantics { contentDescription = description },
     ) {
         val currentPhase = phase()
-        val levels = if (currentPhase == null) StaticWaveLevels else waveLevels(currentPhase)
         val barW = size.width * WAVE_BAR_WIDTH_FRACTION
         val gap = (size.width - barW * WAVE_BAR_COUNT) / (WAVE_BAR_COUNT - 1)
         val corner = CornerRadius(barW / 2f, barW / 2f)
-        levels.forEachIndexed { index, level ->
+        for (index in 0 until WAVE_BAR_COUNT) {
+            val level = if (currentPhase == null) StaticWaveLevels[index] else waveLevel(currentPhase, index)
             val h = (size.height * level).coerceAtLeast(barW)
             val left = index * (barW + gap)
             val top = (size.height - h) / 2f
@@ -138,14 +138,17 @@ private fun WaveCanvas(
     }
 }
 
-/** 由相位计算 4 根音柱的高度比例（0..1 之间，带上下限振幅）。 */
-private fun waveLevels(phase: Float): List<Float> =
-    List(WAVE_BAR_COUNT) { i ->
-        val w1 = sin(phase.toDouble() + i * WAVE_PHASE_OFFSET).toFloat()
-        val w2 = sin(phase.toDouble() * WAVE_SECONDARY_FACTOR - i * WAVE_SECONDARY_OFFSET).toFloat()
-        val combined = (w1 * WAVE_PRIMARY_WEIGHT + w2 * WAVE_SECONDARY_WEIGHT) * 0.5f + 0.5f
-        combined.coerceIn(0f, 1f) * WAVE_AMPLITUDE_SCALE + WAVE_AMPLITUDE_FLOOR
-    }
+/** 由相位计算单根音柱的高度比例（0..1 之间，带上下限振幅），避免动画帧内分配列表。 */
+private fun waveLevel(
+    phase: Float,
+    index: Int,
+): Float {
+    val p = phase.toDouble()
+    val w1 = sin(p + index * WAVE_PHASE_OFFSET).toFloat()
+    val w2 = sin(p * WAVE_SECONDARY_FACTOR - index * WAVE_SECONDARY_OFFSET).toFloat()
+    val combined = (w1 * WAVE_PRIMARY_WEIGHT + w2 * WAVE_SECONDARY_WEIGHT) * 0.5f + 0.5f
+    return combined.coerceIn(0f, 1f) * WAVE_AMPLITUDE_SCALE + WAVE_AMPLITUDE_FLOOR
+}
 
 /** 娜娜分类切换：Miuix 一体式玻璃胶囊 TabRow（GlassSegmentedTabRow），关闭毛玻璃时退化为实心胶囊。 */
 @Composable

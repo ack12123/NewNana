@@ -105,7 +105,7 @@ fun main() {
             }
             CompositionLocalProvider(LocalAppFontFamily provides family) {
                 App()
-                WebFontWarmup()
+                WebFontWarmup(enabled = !useBundledFont)
             }
         }
     }

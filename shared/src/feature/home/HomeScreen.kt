@@ -37,6 +37,10 @@ private object HomeLayoutSpec {
     val FeedbackBottomGap = 16.dp
     const val FEEDBACK_SPRING_DAMPING = 1f
     const val FEEDBACK_SPRING_RESPONSE = 0.2f
+    val FeedbackEnter =
+        fadeIn(folmeSpring<Float>(damping = FEEDBACK_SPRING_DAMPING, response = FEEDBACK_SPRING_RESPONSE))
+    val FeedbackExit =
+        fadeOut(folmeSpring<Float>(damping = FEEDBACK_SPRING_DAMPING, response = FEEDBACK_SPRING_RESPONSE))
 }
 
 /** 首页：随机播放横幅、主播音频库人物卡与直播间分组大卡。 */
@@ -57,20 +61,8 @@ fun HomeScreen(
         overlay = { padding, _ ->
             AnimatedVisibility(
                 visible = failedTarget != null,
-                enter =
-                    fadeIn(
-                        folmeSpring<Float>(
-                            damping = HomeLayoutSpec.FEEDBACK_SPRING_DAMPING,
-                            response = HomeLayoutSpec.FEEDBACK_SPRING_RESPONSE,
-                        ),
-                    ),
-                exit =
-                    fadeOut(
-                        folmeSpring<Float>(
-                            damping = HomeLayoutSpec.FEEDBACK_SPRING_DAMPING,
-                            response = HomeLayoutSpec.FEEDBACK_SPRING_RESPONSE,
-                        ),
-                    ),
+                enter = HomeLayoutSpec.FeedbackEnter,
+                exit = HomeLayoutSpec.FeedbackExit,
                 modifier =
                     Modifier
                         .align(Alignment.BottomCenter)

@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
@@ -53,8 +55,10 @@ internal fun AboutFlowingBackground(
     val isDarkTheme = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val preset = remember(padLayout, isDarkTheme) { AboutBackgroundPresets.get(padLayout, isDarkTheme) }
     val colorStage = remember { Animatable(0f) }
+    val backgroundVisible by remember(alpha) { derivedStateOf { alpha() > 0f } }
 
-    LaunchedEffect(preset) {
+    LaunchedEffect(preset, backgroundVisible) {
+        if (!backgroundVisible) return@LaunchedEffect
         val animatesColors = preset.colors1 !== preset.colors2 || preset.colors2 !== preset.colors3
         if (!animatesColors) return@LaunchedEffect
 

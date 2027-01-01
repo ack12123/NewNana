@@ -37,6 +37,7 @@ import com.tutupai.newnana.ui.PlayerDockSpec
 import com.tutupai.newnana.ui.UiSpacing
 import com.tutupai.newnana.ui.handCursor
 import com.tutupai.newnana.ui.rememberGlassMaterial
+import com.tutupai.newnana.ui.rememberGlassPanel
 import com.tutupai.newnana.ui.rememberGlassStroke
 import com.tutupai.newnana.ui.rememberGlassStyle
 import com.tutupai.newnana.util.AppLog
@@ -45,18 +46,23 @@ import top.yukonga.miuix.kmp.anim.folmeSpring
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.material.EdgeStroke
 import top.yukonga.miuix.kmp.material.GlassMaterial
 import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.material.GlassStyle
-import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private const val PANEL_SPRING_DAMPING = 0.85f
 private const val PANEL_SPRING_RESPONSE = 0.28f
 private val SearchResultsPanelMaxHeight = 320.dp
+private val SearchResultsPanelShape = GlassShape(PlayerDockSpec.Corner)
+private val SearchResultsPanelEnter =
+    expandVertically(folmeSpring<IntSize>(damping = PANEL_SPRING_DAMPING, response = PANEL_SPRING_RESPONSE)) +
+        fadeIn(folmeSpring<Float>(damping = PANEL_SPRING_DAMPING, response = PANEL_SPRING_RESPONSE))
+private val SearchResultsPanelExit =
+    shrinkVertically(folmeSpring<IntSize>(damping = PANEL_SPRING_DAMPING, response = PANEL_SPRING_RESPONSE)) +
+        fadeOut(folmeSpring<Float>(damping = PANEL_SPRING_DAMPING, response = PANEL_SPRING_RESPONSE))
 
 private val HeaderPadding = PaddingValues(horizontal = UiSpacing.Md, vertical = UiSpacing.Md)
 private val EmptyResultPadding = PaddingValues(horizontal = UiSpacing.Md, vertical = UiSpacing.Md)
@@ -138,14 +144,19 @@ private fun SearchResultsPanel(
     stroke: EdgeStroke?,
 ) {
     val colors = MiuixTheme.colorScheme
-    val enter =
-        expandVertically(folmeSpring<IntSize>(damping = PANEL_SPRING_DAMPING, response = PANEL_SPRING_RESPONSE)) +
-            fadeIn(folmeSpring<Float>(damping = PANEL_SPRING_DAMPING, response = PANEL_SPRING_RESPONSE))
-    val exit =
-        shrinkVertically(folmeSpring<IntSize>(damping = PANEL_SPRING_DAMPING, response = PANEL_SPRING_RESPONSE)) +
-            fadeOut(folmeSpring<Float>(damping = PANEL_SPRING_DAMPING, response = PANEL_SPRING_RESPONSE))
+    val panelBackground =
+        rememberGlassPanel(
+            backdrop = backdrop,
+            shape = SearchResultsPanelShape,
+            style = style,
+            material = material,
+            stroke = stroke,
+            shadow = GlassShadows.Regular,
+            fallbackColor = colors.surfaceContainerHigh,
+            fallbackCornerRadius = PlayerDockSpec.Corner,
+        )
 
-    AnimatedVisibility(visible = visible, enter = enter, exit = exit, modifier = modifier) {
+    AnimatedVisibility(visible = visible, enter = SearchResultsPanelEnter, exit = SearchResultsPanelExit, modifier = modifier) {
         Box(
             modifier =
                 Modifier
@@ -160,19 +171,7 @@ private fun SearchResultsPanel(
                     Modifier
                         .fillMaxWidth()
                         .heightIn(max = SearchResultsPanelMaxHeight)
-                        .glassPanel(
-                            backdrop = backdrop,
-                            shape = GlassShape(PlayerDockSpec.Corner),
-                            style = style,
-                            material = material,
-                            stroke = stroke,
-                            shadow = GlassShadows.Regular,
-                            fallback =
-                                Modifier.squircleBackground(
-                                    colors.surfaceContainerHigh,
-                                    PlayerDockSpec.Corner,
-                                ),
-                        ),
+                        .then(panelBackground),
             ) {
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                     Row(

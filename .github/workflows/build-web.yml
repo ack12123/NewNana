@@ -99,7 +99,7 @@ jobs:
           assert '/assets/*' in headers and 'immutable' in headers, '_headers missing immutable asset rule'
           assert '/sw.js' in headers and 'no-cache' in headers, '_headers missing service worker revalidation'
           sw = (root / 'sw.js').read_text(encoding='utf-8')
-          assert '__NENANA_' not in sw, 'Service worker template was not rendered'
+          assert '__NEWNANA_' not in sw, 'Service worker template was not rendered'
           assert 'newnana-' in sw and 'caches.open' in sw, 'Service worker missing cache logic'
           manifest = (root / 'manifest.webmanifest').read_text(encoding='utf-8')
           assert 'icon-512.png' in manifest, 'Manifest missing app icons'

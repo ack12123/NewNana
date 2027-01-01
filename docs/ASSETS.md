@@ -42,7 +42,7 @@
    ```json
    [
      {
-       "AllowedOrigins": ["https://<你的 Pages 域名>"],
+       "AllowedOrigins": ["https://newnana-web.abu2835181191-41a.workers.dev", "https://ack12123.github.io"],
        "AllowedMethods": ["GET", "HEAD"],
        "AllowedHeaders": ["Range"],
        "ExposeHeaders": ["Content-Length", "Content-Range", "Accept-Ranges", "ETag"],

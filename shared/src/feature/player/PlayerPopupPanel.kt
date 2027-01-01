@@ -34,6 +34,7 @@ import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.material.GlassStyle
 import top.yukonga.miuix.kmp.squircle.squircleBackground
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 private val DragSlop = 10.dp
 private const val VELOCITY_PROGRESS_CLAMP = 8f
@@ -95,10 +96,9 @@ internal fun PlayerPopupPanel(
                     val h = panelHeight.roundToPx()
                     val c = constraints.copy(minWidth = w, maxWidth = w, minHeight = h, maxHeight = h)
                     val placeable = measurable.measure(c)
-                    layout(w, h) { placeable.place(0, 0) }
-                }.graphicsLayer {
-                    alpha = vis
-                    translationY = enterOffsetPx
+                    // 用布局位移而不是外层 graphicsLayer 的 translationY/alpha 做入场动画：
+                    // graphicsLayer 会把面板层的绘制裁到矩形边界，把玻璃阴影的圆角裁成直角。
+                    layout(w, h) { placeable.place(0, enterOffsetPx.roundToInt()) }
                 }.then(
                     if (hasContent) {
                         Modifier.pointerInput(dragRangePx) {
@@ -186,6 +186,7 @@ internal fun PlayerPopupPanel(
                         backdrop = backdrop,
                         shape = GlassShape(m.corner),
                         style = style,
+                        alpha = vis,
                         material = material,
                         stroke = stroke,
                         shadow = GlassShadows.Regular,
@@ -197,7 +198,7 @@ internal fun PlayerPopupPanel(
             scrollState = scrollState,
             panelHeight = panelHeight,
             progress = p,
-            modifier = Modifier.matchParentSize(),
+            modifier = Modifier.matchParentSize().graphicsLayer { alpha = vis },
         ) {
             PlayerPopupPressLayer(
                 corner = m.corner,
@@ -279,7 +280,7 @@ internal fun PlayerPopupPanel(
         if (expandedScrollReady) {
             PlayerPopupScrollBar(
                 scrollState = scrollState,
-                modifier = Modifier.align(Alignment.CenterEnd),
+                modifier = Modifier.align(Alignment.CenterEnd).graphicsLayer { alpha = vis },
             )
         }
     }

@@ -128,8 +128,13 @@ def _ignorable_console_error(message, text: str) -> bool:
         return True
     location = getattr(message, 'location', None)
     url = location.get('url', '') if isinstance(location, dict) else ''
-    # 资源加载失败的 console error 带请求 URL；MiSans CDN 连接抖动不应判失败。
-    return _is_optional_external_font(url) and 'Failed to load resource' in text
+    if 'Failed to load resource' not in text:
+        return False
+    if _is_optional_external_font(url):
+        return True
+    # WebKit 对跨域字体下载中途断连（如 MiSans CDN）只在文档上记一条无 URL 的资源加载失败；
+    # 非 4xx 的纯网络级错误属于外部资源波动，自有资源失败仍由 failed_requests 判失败。
+    return 'status of' not in text
 
 
 def _launch_browser(playwright, browser_name: str, args):
@@ -583,7 +588,7 @@ def check_core_interactions(playwright, browser_name: str, args) -> None:
     def on_console(message):
         if message.type == 'error':
             text = _clean_error(message.text)
-            if 'ResizeObserver' not in text and 'interactive-widget' not in text:
+            if not _ignorable_console_error(message, text):
                 console_errors.append(text)
 
     def on_page_error(error):

@@ -1,6 +1,7 @@
 @font-face {
     font-family: "Noto Sans SC";
-    src: url("/composeResources/com.tutupai.newnana.web.resources/font/noto_sans_sc_vf.woff2") format("woff2");
+    /* 相对 assets/ 下指纹化后的 CSS 文件解析：根路径部署与 GitHub Pages 子路径部署都能命中随包字体。 */
+    src: url("../composeResources/com.tutupai.newnana.web.resources/font/noto_sans_sc_vf.woff2") format("woff2");
     font-weight: 100 900;
     font-display: swap;
 }

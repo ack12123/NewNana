@@ -1,47 +1,47 @@
 # 构建与部署
 
-## 环境要求
+## 环境准备
 
-- JDK 25（工具链测试参数依赖 JDK 24+ 的 `--enable-native-access`）
+- JDK 25（测试参数依赖 JDK 24+ 的 `--enable-native-access`）
 - Android SDK：compile / target API 37，min API 33（Android 13，`RuntimeShader` 限制）
-- Windows 使用 `kotlin.bat`，macOS / Linux 使用 `./kotlin`
+- Windows 用 `kotlin.bat`，macOS / Linux 用 `./kotlin`
 
-## 本地命令
+## 常用本地命令
 
 ```powershell
 # Android Debug
 .\kotlin.bat build -m androidApp -p android
 
-# Android Release（未签名，产物在 build/tasks/_androidApp_buildAndroidRelease/）
+# Android Release（未签名，输出在 build/tasks/_androidApp_buildAndroidRelease/）
 .\kotlin.bat build -m androidApp -v release
 
-# Web Release（产物在 build/tasks/_webApp_buildWasmJsAppWasmJsRelease/）
+# Web Release（输出在 build/tasks/_webApp_buildWasmJsAppWasmJsRelease/）
 .\kotlin.bat build -m webApp -v release
 
-# 共享测试（Robolectric + Compose UI，无需模拟器）
+# 共享测试（JVM / Robolectric + Compose UI，无需模拟器）
 .\kotlin.bat test -m shared
 
-# 本地运行 Web
+# 本地开发预览 Web 版
 .\kotlin.bat run -m webApp --port=8080 --no-open-browser
 
-# 一键验证（仓库卫生 → shared 测试 → Web Release + finalize → 浏览器烟雾 → Android Debug）
+# 一键验证（卫生检查 → shared 测试 → Web 构建与后处理 → 浏览器烟雾 → Android Debug）
 python tools\verify_all.py
 ```
 
-`tools/verify_all.py` 会先运行 `tools/check_hygiene.py`，再自动在空闲回环端口启动 `serve_web.py`，跑完 Playwright 后回收服务进程；任一阶段失败立即停止并输出各阶段耗时。可用 `--skip hygiene|shared|web|android`、`--skip-smoke`、`--browsers`、`--channel`（`auto` 在 Windows 上优先使用已安装的 Edge）控制范围。只重跑现有 dist 的浏览器验证：`python tools/verify_all.py --skip shared --skip web --skip android`。
+`tools/verify_all.py` 会在任何阶段失败时立即停下并汇总耗时；也可以用 `--skip hygiene|shared|web|android`、`--skip-smoke`、`--browsers` 或 `--channel` 缩小范围（Windows 上 `auto` 会优先找已安装的 Edge）。只重跑现有产物的浏览器验证时，运行 `python tools/verify_all.py --skip shared --skip web --skip android`。
 
-`shared` 测试使用官方 Android Compose 测试 API（`androidx.compose.ui.test.junit4.v2.createComposeRule`）配合 Robolectric 在本机 JVM 运行。Kotlin Toolchain 不做 AGP 式的资源/清单合并，因此测试宿主信息由 `shared/testResources@android/` 显式提供：`com/android/tools/test_config.properties` 指向 `test-manifest.xml` 与经 aapt2 编译的最小二进制清单 `ui-test-host.apk`。修改 `test-manifest.xml`（例如增改测试 Activity）后运行 `python tools\build_ui_test_host_apk.py` 重新生成 APK；该 APK 只有 767 字节且不进生产包。
+因为 Kotlin Toolchain 不做 AGP 那套资源/清单合并，Robolectric 测试宿主信息由 `shared/testResources@android/` 显式提供：`com/android/tools/test_config.properties` 指向 `test-manifest.xml` 和最小二进制清单 `ui-test-host.apk`（仅 767 字节，不进生产包）。只有修改过 `test-manifest.xml` 时才需要重跑 `python tools\build_ui_test_host_apk.py`。
 
-Android 安装与日志：
+Android 安装与启动：
 
 ```powershell
 adb install -r build\tasks\_androidApp_buildAndroidDebug\gradle-project-debug.apk
 adb shell am start -n com.tutupai.newnana/.MainActivity
 ```
 
-## Web 本地验证
+## Web 本地验证与后处理
 
-生成静态产物后先做资源指纹化与缓存/Service Worker 后处理，再用本地静态服务器验证：
+构建出静态产物后，先运行收尾脚本，再用内置静态服务器检查：
 
 ```powershell
 .\kotlin.bat build -m webApp -v release
@@ -49,53 +49,44 @@ python tools\finalize_web_dist.py
 python tools\serve_web.py build/tasks/_webApp_buildWasmJsAppWasmJsRelease --port 8080
 ```
 
-`tools/serve_web.py` 提供带单字节 Range 支持的本地静态服务器；`AUDIO_BASE_URL` 为占位地址时内置音频按同源随包资源目录从 dist 读取（Git 仓库不含音频，本地构建从 `shared/composeResources/files/audio/` 复制，CI 构建从 GitHub Release `audio-v1` 附件解压），如改为远程地址则按 [ASSETS.md](<ASSETS.md>) 配置。它同时提供与生产一致的
-`/font-fallback/` 同源字体回退代理（转发到 `fonts.gstatic.com/s/`），仅用于生僻字按需回退。
-`finalize_web_dist.py` 会把核心 JS/WASM/CSS 移入 `assets/` 并按内容哈希命名、注入预加载、复制
-`_headers` / manifest / 图标以及 `LICENSE`、`NOTICE`、`THIRD_PARTY_NOTICES.md`、`licenses/`，并生成带构建版本与预缓存清单的 `sw.js`；重复运行是幂等的。
+`finalize_web_dist.py` 是幂等的：它会剥离 Wasm 中的 `name` 调试段、把核心 JS / WASM / CSS 放进 `assets/` 并按重写依赖后的最终内容做哈希、注入模块预加载、复制 `_headers` / manifest / 图标以及许可文件，并渲染带构建版本与预缓存清单的 `sw.js`。
 
-浏览器烟雾测试（Kotlin Toolchain 0.15 暂不支持 wasmJs 测试目标，因此用 Playwright 直接测最终产物；除正常启动、Web 字体（MiSans 官方子集或 Noto 回退）WOFF2 200 与可访问性中文文本外，还会人为延后字体请求验证启动遮罩持续可见，并拦截全部字体请求验证错误提示、重试按钮与恢复网络后的重新载入）：
+`tools/serve_web.py` 支持单字节 Range 请求，也模拟了生产环境的 `/font-fallback/` 字体回退代理（转发到 `fonts.gstatic.com/s/`）。当 `AUDIO_BASE_URL` 保持占位地址时，内置音频直接从 dist 的同源资源目录读取。
+
+因为 Kotlin Toolchain 0.15 暂时不支持 `wasmJs` 测试目标，Web 端直接用 Playwright 测最终静态产物：除了正常启动、字体加载和中文语义文案外，还会人为延迟和拦截字体请求，确认启动遮罩、错误提示和重试按钮都工作正常。
 
 ```powershell
 python -m pip install playwright
 python -m playwright install chromium webkit
 python tools\serve_web.py --directory build\tasks\_webApp_buildWasmJsAppWasmJsRelease --port 8081
-# 另开终端：
+# 另开一个终端：
 python tools\web_smoke_test.py --url http://127.0.0.1:8081/ --browsers chromium,webkit
-# 本机不想下载 Playwright 浏览器时可用已安装的 Edge 验证 Chromium：
+# 本机已有 Edge 时可以直接跳过 Chromium 下载：
 python tools\web_smoke_test.py --url http://127.0.0.1:8081/ --browsers chromium --channel msedge
 ```
 
-Web 兼容与缓存约定：
+### Web 缓存与兼容说明
 
-- 浏览器要求：Chrome / Edge 119+，Safari / iOS Safari 18.2+（Kotlin/Wasm 需要 WasmGC）。
-- `webApp/src/main.kt` 开启 `enableBrowserWindowInsets = true`，配合 `index.html` 的
-  `viewport-fit=cover`，由 Compose 1.13 将浏览器安全区 / 软键盘映射到标准 `WindowInsets`。
-- 生僻字回退字体通过 `fontFallbackUrl = "<origin>/font-fallback/"` 走同源代理；
-  Cloudflare Workers 由 `worker/index.js` 的 `/font-fallback/*` 路由转发到 `fonts.gstatic.com/s/` 并做边缘/浏览器缓存，
-  页面不会直接请求 Google Fonts 域名；静态资源由 `wrangler.toml` 的 `[assets]`（Workers Static Assets）托管。
-  GitHub Pages 等没有该代理的静态托管会把 `fontFallbackUrl` 置空，
-  并直接用随包的 Noto Sans SC 子集作为应用字体（跳过 MiSans CDN，避免 iOS Safari 上远程分片加载不全导致缺字）。
-- `_headers` 对 `/assets/*` 设置一年 `immutable`，`index.html` 与 `sw.js` 保持 `no-cache`，
-  `/composeResources/*`（Web 字体与随包音频）缓存 30 天并允许 stale-while-revalidate；Service Worker
-  只缓存应用壳与字体，不拦截音频请求。内置音频作为 Workers Static Assets 同源静态文件随站点发布。
-- 设置存储以 localStorage 为主、第一方 `newnana_*` 函数性 Cookie（`SameSite=Lax`，HTTPS 下
-  `Secure`）为镜像与降级；不使用跟踪 Cookie。
+- **浏览器门槛**：Chrome / Edge 119+、Safari / iOS Safari 18.2+（Kotlin/Wasm 需要 WasmGC）。
+- **安全区与软键盘**：`webApp/src/main.kt` 开启了 `enableBrowserWindowInsets = true`，配合 `viewport-fit=cover` 映射标准 `WindowInsets`。
+- **字体回退**：Cloudflare Workers 通过 `worker/index.js` 的 `/font-fallback/*` 同源代理 `fonts.gstatic.com/s/` 并做边缘缓存；GitHub Pages 没有这层代理，会自动置空 `fontFallbackUrl` 并直接切到随包的 Noto Sans SC 子集。非 `*.github.io` 域名才会在运行期动态建立 MiSans CDN 的 `preconnect`，并延后预热常用 emoji 分片。
+- **HTTP 与 SW 缓存**：`_headers` 对 `/assets/*` 设一年 `immutable`，对 `index.html`、`sw.js`、`manifest.webmanifest` 设 `no-cache`，对 `/composeResources/*` 设 30 天缓存加 `stale-while-revalidate`。`sw.js` 在安装期限制并发为 2 并复用 HTTP 缓存，导航请求在已有缓存时 4 秒超时自动回退；随包字体已纳入 `BUILD_ID` 摘要，因此走 `cacheFirst` 减少后台重复校验，音频请求仍交给浏览器 HTTP 缓存。
+- **设置存储**：优先使用 `localStorage`，只在 `localStorage` 不可用或写入失败时退回第一方 `newnana_*` 功能性 Cookie（`SameSite=Lax`，HTTPS 下 `Secure`），不往正常请求头里塞多余 Cookie。
 
 ## 发布 Web 到 Cloudflare Workers
 
-`.github/workflows/deploy-web.yml` 在推送 `main` 或 `workflow_dispatch` 手动触发时执行：
+推送 `main` 或手动触发 `.github/workflows/deploy-web.yml` 时，会自动完成以下步骤：
 
-1. 调用可复用的 `.github/workflows/build-web.yml`，从 GitHub Release `audio-v1` 下载 `newnana-audio.zip` 并解压到 `shared/composeResources/files/audio/`（Git 仓库不存音频）；
-2. 在共享构建 job 中安装 JDK 25，缓存 Kotlin Toolchain 与依赖（`~/.cache/JetBrains/Kotlin`、`~/.m2/repository`）；
-3. `./kotlin build -m webApp -v release` 构建静态站点；
-4. `python3 tools/finalize_web_dist.py` 做资源指纹化、预加载、缓存头、manifest、Service Worker，并把 `LICENSE` / `NOTICE` / `THIRD_PARTY_NOTICES.md` / `licenses/` 复制进发布目录（保留随包音频）；
-5. 在共享构建 job 中执行 `Locate wasm dist`：校验 dist 中的 Wasm、Web 字体（Noto 子集上限 1100 KiB）、哈希资产、`_headers`/`sw.js`、许可文件及单文件大小（≤ 25 MiB），并断言音频文件数量与 `AudioCatalog.kt` 曲目数一致；产物通过 `actions/upload-artifact` 交给部署 job；
-6. 部署 job 下载产物，本地起 `serve_web.py`，用 Playwright 对最终 dist 跑 Chromium + WebKit 浏览器烟雾测试；
-7. 通过 `wrangler-action` 执行 `wrangler deploy`，把 `wrangler.toml` 里的 Worker 脚本 `worker/index.js`（`/font-fallback/` 字体代理）和 `[assets]` 静态站点（含音频）一起部署为 Worker `newnana-web`。
+1. 调用可复用工作流 `.github/workflows/build-web.yml`，从 GitHub Release `audio-v1` 下载 `newnana-audio.zip` 并解压到 `shared/composeResources/files/audio/`；
+2. 安装 JDK 25，复用缓存构建 Web Release；
+3. 运行 `python3 tools/finalize_web_dist.py` 完成哈希、预加载、缓存头、SW 与许可文件打包；
+4. 在 `Locate wasm dist` 步骤检查 Wasm、Noto 子集（上限 1100 KiB）、哈希资产、`_headers`/`sw.js`、许可文件、单文件大小（≤ 25 MiB），并核对音频文件数量是否与 `AudioCatalog.kt` 一致；
+5. 下载构建产物，在 `serve_web.py` 上跑完 Chromium + WebKit 烟雾测试；
+6. 调用 `wrangler deploy`，把 `worker/index.js` 和 `[assets]` 静态资源一起发布到 Worker `newnana-web`。
 
-需要在仓库 Secrets 配置 `CLOUDFLARE_API_TOKEN` 和 `CLOUDFLARE_ACCOUNT_ID`。Worker `newnana-web` 已绑定自定义域名 `na.labr.cc.cd`（`wrangler.toml` 中 `routes` 声明 `custom_domain = true` 并设置 `workers_dev = false`，`*.workers.dev` 已关闭）；配置好 Secrets 后推送 `main` 会自动部署。
-本地已登录 `wrangler` 时，也可在仓库根目录直接手动发布 Worker `newnana-web`（主站 <https://na.labr.cc.cd/>，首次部署无需 API Token；本地需已把 `../NewNana-audio` 复制到 `shared/composeResources/files/audio/`）：
+CI 需要在仓库 Secrets 配置 `CLOUDFLARE_API_TOKEN` 与 `CLOUDFLARE_ACCOUNT_ID`。主站绑定了自定义域名 `na.labr.cc.cd` 并关闭了 `*.workers.dev`，其中 `run_worker_first = ["/font-fallback/*"]` 只把字体回退流量交给 Worker，其余静态文件与音频直出。
+
+如果本机已登录 `wrangler` 且本地已经同步好 `shared/composeResources/files/audio/`，也可以直接手动发布：
 
 ```powershell
 .\kotlin.bat build -m webApp -v release
@@ -103,43 +94,36 @@ python tools\finalize_web_dist.py
 npx wrangler@latest deploy
 ```
 
-本机若经本地代理访问 Cloudflare API 不稳定，运行前可清空 `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` 再执行。
-`wrangler deploy` 会按 `wrangler.toml` 同时上传 Worker 脚本与静态资源；`run_worker_first = ["/font-fallback/*"]` 只让字体回退路径进入 Worker，其余静态资源由 Workers Static Assets 直接返回，`_headers` 规则同样生效。
-Worker 通过自定义域名 <https://na.labr.cc.cd/> 访问（`wrangler.toml` 的 `routes` 绑定自定义域名并关闭 `workers.dev`）；更换域名时同步修改 `wrangler.toml` 与 Cloudflare 区域 DNS。
-Workers Static Assets 免费版每版本上限 20,000 个文件、单文件 25 MiB；音频更新、GitHub Release `audio-v1` 附件维护与可选远程地址配置见 [ASSETS.md](<ASSETS.md>)。
+若本机代理影响 Cloudflare API 连接，执行前清空 `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` 即可。Workers Static Assets 免费版单版本最多 20,000 个文件、单文件不超过 25 MiB；音频维护细节见 [ASSETS.md](<ASSETS.md>)。
 
-**发布前提示：**
+### 发布前顺手确认
 
-- Git 仓库不包含音频：Web 发布的音频来自 GitHub Release `audio-v1` 附件或本地音频目录，并随 Worker Static Assets 同源分发；对外分发站点、音频包或含音频的安装包前，请先确认音频权利。
-- 如只需压缩体积，可先运行 `python tools/slim_audio.py` 预览，再用 `--apply --ffmpeg <路径>` 应用（需要 ffmpeg 与 libmp3lame，原文件会先备份为 zip），然后更新 `audio-v1` Release 附件（或本地随包目录）。
-- Web 主字体使用 Xiaomi HyperOS / MIUI 官方默认字体 MiSans：按 Miuix 官方示例解析小米官方字体 CSS 并按需加载未修改的 WOFF2 子集（不随包分发、不本地修改或子集化）；官方 CDN 不可用时回退到随包 Noto Sans SC 可变字体子集（WOFF2，SIL OFL 1.1；可用 `python tools/subset_web_font.py --source <NotoSansSC[wght].ttf>` 重新生成，上游来源、哈希与字符覆盖见 `webApp/resources/fonts/PROVENANCE.md`）。Noto 同时用于生僻字 / emoji 按需回退，经同源 `/font-fallback/` 代理加载分片；OFL 许可全文位于 `licenses/OFL-1.1.txt` 并随站点发布。
+- Git 仓库本身不带音频，发布包会携带从 `audio-v1` 或本地目录取回的音频，对外分发前请先确认相关权利。
+- 想压小音频体积时，先跑 `python tools/slim_audio.py` 预览，再带 `--apply --ffmpeg <路径>` 转码（会自动备份原文件），转完记得同步更新 `audio-v1` 附件。
+- Web 主字体走小米官方 MiSans CSS 按需加载，不本地修改或随包分发；回退字体 Noto Sans SC 可用 `python tools/subset_web_font.py --source <NotoSansSC[wght].ttf>` 重建，来源与哈希记录在 `webApp/resources/fonts/PROVENANCE.md`。
 
 ## Android Release 打包与签名
 
-`kotlin build -m androidApp -v release` 生成的原始 APK 未签名。使用发布脚本补充许可文件并执行 zipalign，也可同时签名：
+`kotlin build -m androidApp -v release` 产出的原始 APK 未签名。对外发布前用脚本补齐许可文件并做 zipalign（可选签名）：
 
 ```powershell
 .\kotlin.bat build -m androidApp -v release
 python tools\package_release.py
-# 可选：同时签名（keystore 不要提交 Git；密码可放在 NEWNANA_KS_PASS / NEWNANA_KEY_PASS 环境变量）
+# 可选：签名（keystore 别提交进 Git；密码可通过 NEWNANA_KS_PASS / NEWNANA_KEY_PASS 传入）
 python tools\package_release.py --keystore my.jks --key-alias release
-# 单独校验某个 APK 是否已包含全部许可文件
+# 单独检查 APK 里的许可文件是否齐全
 python tools\package_release.py --check deliverables\NewNana-release.apk
 ```
 
-脚本默认读取 `build/tasks/_androidApp_buildAndroidRelease/gradle-project-release-unsigned.apk`，输出到 `deliverables/NewNana-release-unsigned.apk`（签名后另存为 `deliverables/NewNana-release.apk`）。处理会把 `LICENSE`、`NOTICE`、`THIRD_PARTY_NOTICES.md`、`licenses/` 放入 APK 的 `assets/licenses/`。对外发布的安装包应使用处理后的产物。
+脚本默认读取 `build/tasks/_androidApp_buildAndroidRelease/gradle-project-release-unsigned.apk`，输出到 `deliverables/NewNana-release-unsigned.apk`（签名后为 `deliverables/NewNana-release.apk`），并把 `LICENSE`、`NOTICE`、`THIRD_PARTY_NOTICES.md`、`licenses/` 打入 `assets/licenses/`。
 
-## CI
+## CI 工作流一览
 
-- `.github/workflows/build-web.yml`：可复用工作流（`workflow_call`），供 `deploy-pages.yml`、`deploy-web.yml` 与 `ci.yml` 共用；统一完成音频包下载、JDK 25、Kotlin Toolchain 0.15 缓存、Web Release 构建、finalize、`Locate wasm dist` 断言与产物上传。
-- `.github/workflows/test.yml`：推送与 PR 时运行 `./kotlin test -m shared`，配置 JDK 25 与 Android SDK（测试宿主配置与 APK 已随仓库提供，CI 无需额外 aapt2 步骤）；缓存 `~/.cache/JetBrains/Kotlin` 与 `~/.m2/repository`。
-- `.github/workflows/lint.yml`：推送与 PR 时先运行 `python3 tools/check_hygiene.py`（隐藏配置与忽略规则、工作流、密钥扫描、许可文件与字体说明、音频不随仓库分发且曲库清单有效、Kotlin 未使用 import 等）及 `python3 -m unittest discover -s tools -p 'test_*.py' -v`，再下载 ktlint 1.8.0（校验 SHA-256）并按 `.editorconfig` 检查 Kotlin 代码格式（排除生成的 `AudioCatalog.kt`、`PinyinData.kt` 与 Robolectric `R.kt` 桩）。音频目录在仓库外，CI 不再重跑 `gen_catalog.py`，本地增删音频后需自行运行并提交 `AudioCatalog.kt`。
-- `.github/workflows/ci.yml`：`pull_request` 或手动触发，调用 `build-web.yml` 做 Web 构建与完整产物校验（含 `Locate wasm dist`），并运行 `androidApp` Debug 编译检查；不触发任何部署。
-- `.github/workflows/deploy-pages.yml`：推送 `main` 或手动触发时复用 `build-web.yml` 构建并校验产物，再发布到 GitHub Pages（<https://ack12123.github.io/NewNana/>，无需额外密钥）；GitHub Pages 不提供 Worker 的 `/font-fallback/` 字体回退代理，Web 端在该域名下直接使用随包 Noto Sans SC 子集（跳过 MiSans CDN），其余功能一致。
-- `.github/workflows/deploy-web.yml`：推送 `main` 或手动触发时复用 `build-web.yml` 构建并校验产物，下载构建产物后跑 Chromium + WebKit 烟雾测试（含字体延迟/失败启动状态）并部署到 Cloudflare Workers。
-- 本地发布前推荐直接运行 `python tools/verify_all.py`，等价于手动执行上述仓库卫生检查、shared 测试、Web Release 构建与后处理、浏览器烟雾和 Android Debug 构建；Python 后处理回归单测可单独运行 `python -m unittest discover -s tools -p "test_*.py" -v`。
-- 安全与供应链：所有 GitHub Actions 在 workflow 中按 commit SHA 固定（附带 `# vN` 注释，`.github/dependabot.yml` 每周检查 `github-actions` 更新）；漏洞报告与支持范围见 [SECURITY.md](<../SECURITY.md>)。
+- `build-web.yml`：可复用工作流，统一负责下载音频包、构建 Web Release、收尾校验与上传产物。
+- `test.yml`：在推送和 PR 上跑 `./kotlin test -m shared`。
+- `lint.yml`：跑 `check_hygiene.py`、`test_*.py` 单测，以及按 commit SHA / SHA-256 校验过的 ktlint 1.8.0。
+- `ci.yml`：PR 或手动触发时做 Web 构建校验和 `androidApp` Debug 编译检查，不做部署。
+- `deploy-pages.yml`：推送 `main` 后把共享产物发布到 GitHub Pages（<https://ack12123.github.io/NewNana/>）。
+- `deploy-web.yml`：推送 `main` 后跑完浏览器烟雾测试并部署到 Cloudflare Workers。
 
-合规义务、隐私与权限现状、发布前检查清单见 [COMPLIANCE.md](<COMPLIANCE.md>)。
-
-本地验证与线上部署相互独立；本地构建通过不代表线上部署已完成。
+所有 Actions 都按 commit SHA 固定，并由 `.github/dependabot.yml` 每周检查更新；安全报告方式见 [SECURITY.md](<../SECURITY.md>)，合规检查项见 [COMPLIANCE.md](<COMPLIANCE.md>)。本地构建通过只代表代码能编过，不代表线上已经部署更新。

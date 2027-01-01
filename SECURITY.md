@@ -1,30 +1,32 @@
 # 安全策略
 
-## 支持范围
+## 维护范围
 
-仅对 `main` 分支上的最新代码提供安全修复。
+目前只对 `main` 分支上的最新代码提供安全修复。
 
-## 报告漏洞
+## 如何报告漏洞
 
-请不要在公开 Issue、讨论区或 Pull Request 中披露漏洞细节。请通过 GitHub 私密漏洞报告提交：
+如果发现了安全问题，请不要直接发在公开 Issue、讨论区或 PR 里。可以通过 GitHub 的私密漏洞报告渠道提交：
 
 <https://github.com/ack12123/NewNana/security/advisories/new>
 
-建议在报告中包含：
+报告里尽量带上这些信息，能帮我们更快定位：
 
-- 问题描述与影响范围（涉及 `shared/`、`androidApp/`、`webApp/`、`worker/` 或工作流中的哪一部分）
-- 复现步骤或最小 PoC
-- 受影响的提交/版本与运行环境
-- 如可行的修复建议
+- 问题现象和影响范围（比如涉及 `shared/`、`androidApp/`、`webApp/`、`worker/` 还是工作流）。
+- 复现步骤或最小 PoC。
+- 受影响的提交/版本和运行环境。
+- 如果有现成的修复思路，也欢迎一并附上。
 
-## 范围
+## 受理与排除
 
-- 应用代码与 Web 前端（含 Service Worker、安全响应头）
-- Cloudflare Worker 字体回退代理（`/font-fallback/`）与部署配置
-- GitHub Actions 工作流及供应链配置
+受理范围包括：
 
-以下内容不属于安全漏洞范围：Cloudflare 账号权限、自定义域名 DNS 配置等第三方服务自身设置问题；音频与人物相关内容的版权问题（请另行联系权利人处理）。
+- 应用代码与 Web 前端（含 Service Worker 和响应头）。
+- Cloudflare Worker 字体回退代理（`/font-fallback/`）与部署配置。
+- GitHub Actions 工作流及供应链配置。
 
-## 响应
+Cloudflare 账号权限、DNS 配置这类第三方平台自身的问题，以及音频与人物内容的版权争议，不在这个安全策略的处理范围内，请按对应渠道处理。
 
-维护者会尽快确认收到报告，并在修复发布后于 GitHub Security Advisory 中说明。
+## 响应方式
+
+收到报告后我们会尽快确认，并在修复发布后通过 GitHub Security Advisory 同步说明。

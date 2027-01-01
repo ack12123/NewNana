@@ -1,8 +1,8 @@
 name: Deploy Web (GitHub Pages)
 
-# 推送 main 或手动触发：构建 Web Release，finalize 后发布到 GitHub Pages。
+# 推送 main 或手动触发：构建 Web Release（含 audio-v1 Release 包的音频），finalize 后发布到 GitHub Pages。
 # 站点地址：https://ack12123.github.io/NewNana/
-# GitHub Pages 不提供根目录 functions/ 的字体回退代理（/font-fallback/ 仅 Cloudflare Pages 可用），
+# GitHub Pages 不提供根目录 functions/ 的字体回退代理（/font-fallback/ 仅 Cloudflare Workers 可用），
 # 其余功能与本地/Cloudflare 构建一致。
 
 on:
@@ -42,6 +42,14 @@ jobs:
           key: pages-${{ runner.os }}-${{ hashFiles('kotlin', 'kotlin.bat', '**/module.yaml', '**/project.yaml') }}
           restore-keys: |
             pages-${{ runner.os }}-
+
+      - name: Fetch built-in audio bundle
+        run: |
+          mkdir -p shared/composeResources/files/audio
+          curl -fL --retry 3 -o "$RUNNER_TEMP/newnana-audio.zip" \
+            "https://github.com/${{ github.repository }}/releases/download/audio-v1/newnana-audio.zip"
+          unzip -q "$RUNNER_TEMP/newnana-audio.zip" -d shared/composeResources/files/audio
+          find shared/composeResources/files/audio -type f | wc -l
 
       - name: Build webApp (Kotlin/Wasm)
         run: |

@@ -38,8 +38,8 @@ shared/src/
 - Android 全应用上下文统一由 `shared/src@android/platform/PlatformContext.kt` 持有，宿主在 `MainActivity` 创建界面前调用一次 `PlatformContext.init(applicationContext)`；播放器、设置存储、导入存储与外链跳转不再从业务包获取 Context。
 - 人物与音频库的对应关系只注册一次：[AudioLibrary.kt](<../shared/src/data/AudioLibrary.kt>) 的 `AudioLibraryCatalog.entries` 决定侧栏导航项、路由分发、随机播放池与 `PeopleCatalog.anchors`。新增带音频库的人物：在外部音频目录（默认 `../NewNana-audio`）下建同名一级目录并运行 `tools/gen_catalog.py`（自动收入 `AudioCatalog.letterTracks`），再在 `PeopleCatalog.all` 加人物、在 `AudioLibraryCatalog.entries` 注册一条（`allTracks = AudioCatalog.tracksOf("<目录名>")`）；新增普通人物只改 `PeopleCatalog.all`。
 - [PlayerController.kt](<../shared/src/player/PlayerController.kt>) 维护 `Idle / Playing / Paused` 状态，并通过 `AudioEngine` 接口与平台解耦。
-- Android 实现 `AndroidAudioEngine` 基于 `MediaPlayer`，负责异步准备、音频焦点、前台服务通知；内置曲目在配置真实 `AUDIO_BASE_URL` 后通过 `AudioEndpoint.kt` 的 `audioUrl(path)` 从 Cloudflare R2 流式加载（占位地址下读取随包音频资源），导入音频直接播放应用私有目录下的本地文件。
-- Web 实现基于 `HTMLAudioElement`，音频地址同样由 `AudioEndpoint.kt` 生成，从 Cloudflare R2 加载（占位地址下为站点内随包资源路径）；拖动进度的 Blob 兜底依赖桶的 CORS 配置。
+- Android 实现 `AndroidAudioEngine` 基于 `MediaPlayer`，负责异步准备、音频焦点、前台服务通知；内置曲目在配置真实 `AUDIO_BASE_URL` 后通过 `AudioEndpoint.kt` 的 `audioUrl(path)` 从远程地址流式加载（占位地址下读取随包音频资源），导入音频直接播放应用私有目录下的本地文件。
+- Web 实现基于 `HTMLAudioElement`，音频地址同样由 `AudioEndpoint.kt` 生成：占位地址下按站点同源路径 `composeResources/com.tutupai.newnana.resources/files/audio/...` 读取 Workers Static Assets 上的随包音频（由 CI 从 GitHub Release `audio-v1` 附件取回并打入部署包）；填入远程 `AUDIO_BASE_URL` 时改走远程加载。拖动进度的 Blob 兜底使用同源整包 fetch，远程地址则依赖目标站点的 CORS 配置。
 
 ## 播放器面板拆分
 

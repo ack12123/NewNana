@@ -3,14 +3,14 @@
 源码仓库：<https://github.com/ack12123/NewNana>
 在线体验（Web 版）：<https://newnana-web.abu2835181191-41a.workers.dev/>（GitHub Pages 备用：<https://ack12123.github.io/NewNana/>）
 
-NewNana 是一个语音包播放器，使用 Kotlin Multiplatform 与 Compose Multiplatform 开发，同时提供 Android 与 Web（Kotlin/Wasm）版本。界面基于 Miuix 组件库构建，保留连续曲率平滑圆角、液态玻璃与悬浮底栏；Web 以 MiSans 官方 CSS 按需加载为主字体，随包仅打包 Noto Sans SC 回退字体子集（SIL OFL 1.1，来源与许可见 [PROVENANCE.md](<webApp/resources/fonts/PROVENANCE.md>)），不打包 Apple 字体或 SF Symbols 素材。内置音频不随仓库分发：在 `shared/src/player/AudioEndpoint.kt` 填入 Cloudflare R2 公共地址后两端远程加载；地址为占位符时回退到本地随包音频目录（该目录已被 gitignore，不进入仓库）。
+NewNana 是一个语音包播放器，使用 Kotlin Multiplatform 与 Compose Multiplatform 开发，同时提供 Android 与 Web（Kotlin/Wasm）版本。界面基于 Miuix 组件库构建，保留连续曲率平滑圆角、液态玻璃与悬浮底栏；Web 以 MiSans 官方 CSS 按需加载为主字体，随包仅打包 Noto Sans SC 回退字体子集（SIL OFL 1.1，来源与许可见 [PROVENANCE.md](<webApp/resources/fonts/PROVENANCE.md>)），不打包 Apple 字体或 SF Symbols 素材。内置音频不提交到 Git 仓库：Web 构建从 GitHub Release `audio-v1` 附件取回音频并随 Worker Static Assets 同源发布（`AUDIO_BASE_URL` 保持占位地址即可播放）；Android 使用本地随包资源或填入远程地址加载。
 
 ## 功能
 
 - 首页：娜娜、开心姐、三梦三位主播入口，以及对应平台主页与直播间链接。
 - 曲库：娜娜「失去 / 恢复 / 更多（AI、吟唱、王者、贝塔）」、开心姐与三梦曲库，支持字母索引与分类浏览。
 - 搜索：默认按名称子串匹配，可在设置中开启拼音全拼、首字母与跳字模糊匹配。
-- 播放：共享播放器支持播放、暂停、恢复、进度拖动与自然播完回调；Android 接入前台服务与音频焦点，Web 使用 HTMLAudio；内置音频从 Cloudflare R2 流式加载（需联网）。
+- 播放：共享播放器支持播放、暂停、恢复、进度拖动与自然播完回调；Android 接入前台服务与音频焦点，Web 使用 HTMLAudio；Web 内置音频从站点同源静态资源加载，Android 从随包资源或远程地址加载。
 - 导入：支持从本地导入音频并管理已导入条目。
 - 设置与主题：Material You（Monet）取色、深浅色与跟随系统、连续圆角、液态玻璃、渐进式模糊、悬浮底栏与悬浮播放条等开关；旧存储键保持兼容。
 - 关于与致谢：关于页展示版本、源码仓库与项目链接、开源许可与版权提示；致谢页列出第三方组件；开源许可证页可离线查看 Apache-2.0、MIT、BSD-3-Clause、SIL OFL 1.1 全文与所有运行时组件。
@@ -48,7 +48,7 @@ licenses/                    第三方许可全文
 
 ## 本地构建
 
-需要 JDK 25 与 Android SDK（API 37）。Windows 使用 `kotlin.bat`，macOS / Linux 使用 `./kotlin`。仓库不包含音频：要让内置曲目可播放，先把外部音频目录上传到 Cloudflare R2，并在 `shared/src/player/AudioEndpoint.kt` 填入实际 `AUDIO_BASE_URL`（步骤见 [docs/ASSETS.md](<docs/ASSETS.md>)）；占位地址下两端读取本地随包资源目录（`shared/composeResources/files/audio/`，已被 gitignore）。增删音频后运行 `python tools/gen_catalog.py` 更新 `shared/src/data/AudioCatalog.kt`。
+需要 JDK 25 与 Android SDK（API 37）。Windows 使用 `kotlin.bat`，macOS / Linux 使用 `./kotlin`。Git 仓库不包含音频：要让内置曲目可播放，Web 部署时由工作流从 GitHub Release `audio-v1` 附件 `newnana-audio.zip` 取回音频并随 Worker Static Assets 发布；本地构建/调试可把外部音频目录复制到随包资源目录（`shared/composeResources/files/audio/`，已被 gitignore），或按 [docs/ASSETS.md](<docs/ASSETS.md>) 在 `shared/src/player/AudioEndpoint.kt` 配置远程 `AUDIO_BASE_URL`。增删音频后运行 `python tools/gen_catalog.py` 更新 `shared/src/data/AudioCatalog.kt`，并更新 `audio-v1` Release 附件。
 
 ```powershell
 # Android Debug
@@ -89,15 +89,15 @@ python tools\finalize_web_dist.py
 
 ## Web 部署
 
-仓库提供 GitHub Actions 工作流：`test.yml` 运行共享测试，`lint.yml` 跑仓库卫生检查与 ktlint 代码格式检查；`deploy-pages.yml` 在推送 `main` 或手动触发时构建 Web Release、运行 `tools/finalize_web_dist.py` 并发布到 GitHub Pages（备用在线地址 <https://ack12123.github.io/NewNana/>，不需要额外密钥）；`deploy-web.yml` 通过 `workflow_dispatch` 手动触发，走同样的构建/finalize 流程后通过 `wrangler deploy` 部署到 Cloudflare Workers（需在仓库 Secrets 配置 `CLOUDFLARE_API_TOKEN` 与 `CLOUDFLARE_ACCOUNT_ID`，Worker 脚本 `worker/index.js` 提供 `/font-fallback` 字体回退代理，静态资源由 Workers Static Assets 托管）。主站 <https://newnana-web.abu2835181191-41a.workers.dev/> 已通过本地 `wrangler deploy` 部署到 Worker `newnana-web`。GitHub Pages 没有 `/font-fallback/` 代理，Web 端在该域名下直接使用随包的 Noto Sans SC 子集作为应用字体，避开 iOS Safari 上 MiSans 远程分片加载不全导致的缺字。部署前会在产物中校验字体文件、哈希资产、`_headers`/`sw.js`、单文件大小和许可文件，并断言未打包任何音频。Web 端要求 Chrome / Edge 119+ 或 Safari / iOS Safari 18.2+（Kotlin/Wasm 需要 WasmGC）。
+仓库提供 GitHub Actions 工作流：`test.yml` 运行共享测试，`lint.yml` 跑仓库卫生检查与 ktlint 代码格式检查；`deploy-pages.yml` 在推送 `main` 或手动触发时下载 `audio-v1` 音频包、构建 Web Release、运行 `tools/finalize_web_dist.py` 并发布到 GitHub Pages（备用在线地址 <https://ack12123.github.io/NewNana/>，不需要额外密钥）；`deploy-web.yml` 通过 `workflow_dispatch` 手动触发，走同样的下载音频、构建/finalize 流程后通过 `wrangler deploy` 部署到 Cloudflare Workers（需在仓库 Secrets 配置 `CLOUDFLARE_API_TOKEN` 与 `CLOUDFLARE_ACCOUNT_ID`，Worker 脚本 `worker/index.js` 提供 `/font-fallback` 字体回退代理，静态资源与内置音频由 Workers Static Assets 托管）。主站 <https://newnana-web.abu2835181191-41a.workers.dev/> 已通过本地 `wrangler deploy` 部署到 Worker `newnana-web`。GitHub Pages 没有 `/font-fallback/` 代理，Web 端在该域名下直接使用随包的 Noto Sans SC 子集作为应用字体，避开 iOS Safari 上 MiSans 远程分片加载不全导致的缺字。部署前会在产物中校验字体文件、哈希资产、`_headers`/`sw.js`、单文件大小、许可文件，并校验内置音频文件数与曲目清单一致。Web 端要求 Chrome / Edge 119+ 或 Safari / iOS Safari 18.2+（Kotlin/Wasm 需要 WasmGC）。
 
-内置音频不随代码仓库、APK 与 Web 站点分发，需要时上传到 Cloudflare R2 并在 `AUDIO_BASE_URL` 填写公共地址后由两端流式加载；配置桶、CORS、上传与访问域名见 [docs/ASSETS.md](<docs/ASSETS.md>)，曲目清单见 `shared/src/data/AudioCatalog.kt`。若只需本地缩小体积，可使用 [tools/slim_audio.py](<tools/slim_audio.py>) 转码（先运行不带参数的扫描预览），再重新上传到 R2。
+内置音频不提交到 Git 仓库：Web 版本从 GitHub Release `audio-v1` 的音频包取回并随 Worker Static Assets 同源发布（`AUDIO_BASE_URL` 保持占位地址即可），更新与打包步骤见 [docs/ASSETS.md](<docs/ASSETS.md>)，曲目清单见 `shared/src/data/AudioCatalog.kt`；Android 发布 APK 默认不打包音频，需要时可将 `AUDIO_BASE_URL` 配为远程地址。若只需本地缩小体积，可使用 [tools/slim_audio.py](<tools/slim_audio.py>) 转码（先运行不带参数的扫描预览），再更新 `audio-v1` Release 附件。
 
 ## 开源许可
 
 - 项目自有代码采用 [Apache License 2.0](<LICENSE>)，版权与归属见 [NOTICE](<NOTICE>)。
 - 第三方组件、字体与许可说明见 [THIRD_PARTY_NOTICES.md](<THIRD_PARTY_NOTICES.md>)，许可全文在 [licenses/](<licenses/>)。
-- 内置音频不随仓库分发，其版权归原作者及权利人所有，**不适用 Apache-2.0**；若自行托管或随安装包/站点分发音频，请先确认相应权利。
+- 内置音频不随 Git 仓库分发，其版权归原作者及权利人所有，**不适用 Apache-2.0**；Web 部署包会携带从 `audio-v1` Release 附件取回的音频，自行托管或随安装包/站点分发音频前请先确认相应权利。
 
 ## 文档
 

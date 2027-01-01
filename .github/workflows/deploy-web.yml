@@ -1,6 +1,6 @@
 name: Deploy Web (Cloudflare Workers)
 
-# 网页版部署：源码在 GitHub，内置音频托管在 Cloudflare R2；GitHub Actions 负责编译 Kotlin/Wasm 产物，
+# 网页版部署：源码在 GitHub；GitHub Actions 编译 Kotlin/Wasm 产物并从 audio-v1 Release 包取回内置音频，
 # 再由 Cloudflare Workers（Static Assets + /font-fallback/ 字体代理）对外提供站点。注意：Cloudflare 只“托管/分发”，不负责编译。
 
 on:
@@ -38,6 +38,14 @@ jobs:
           restore-keys: |
             toolchain-${{ runner.os }}-
 
+      - name: Fetch built-in audio bundle
+        run: |
+          mkdir -p shared/composeResources/files/audio
+          curl -fL --retry 3 -o "$RUNNER_TEMP/newnana-audio.zip" \
+            "https://github.com/${{ github.repository }}/releases/download/audio-v1/newnana-audio.zip"
+          unzip -q "$RUNNER_TEMP/newnana-audio.zip" -d shared/composeResources/files/audio
+          find shared/composeResources/files/audio -type f | wc -l
+
       - name: Build webApp (Kotlin/Wasm)
         run: |
           chmod +x ./kotlin
@@ -67,6 +75,7 @@ jobs:
           test -s "$DIR/licenses/MIT-MaterialKolor.txt"
           test -s "$DIR/licenses/OFL-1.1.txt"
           test -s "$DIR/licenses/BSD-3-Clause-Skia.txt"
+          test -d "$DIR/composeResources/com.tutupai.newnana.resources/files/audio"
           test -s wrangler.toml
           test -s worker/index.js
           python3 - "$DIR" <<'PY'
@@ -101,12 +110,14 @@ jobs:
           assert any(p.name == 'noto_sans_sc_vf.woff2' for p in files), 'Missing subset Web font'
           assert all(p.stat().st_size <= 1024 * 1024 for p in font_files), 'Web font subset grew beyond 1 MiB budget'
           audio = [p for p in files if p.suffix.lower() in {'.mp3', '.wav', '.flac', '.aac', '.m4a', '.ogg'}]
-          assert not audio, f'Built-in audio must be hosted on R2, not bundled in Web dist: {len(audio)} files'
           catalog = Path('shared/src/data/AudioCatalog.kt').read_text(encoding='utf-8')
-          assert re.search(r'^\s*Track\(', catalog, re.M), 'AudioCatalog.kt has no tracks'
+          track_count = len(re.findall(r'^\s*Track\(', catalog, re.M))
+          assert track_count > 0, 'AudioCatalog.kt has no tracks'
+          assert audio, 'Missing built-in audio assets in Web dist (audio-v1 release bundle not fetched?)'
+          assert len(audio) == track_count, f'Bundled audio {len(audio)} files != catalog tracks {track_count}'
           oversized = [(str(p.relative_to(root)), p.stat().st_size) for p in files if p.stat().st_size > 25 * 1024 * 1024]
           assert not oversized, f'Cloudflare Workers 静态资源 25 MiB per-file limit: {oversized}'
-          print(f'Validated {len(files)} files, no bundled audio (hosted on R2)')
+          print(f'Validated {len(files)} files, {len(audio)} bundled audio files (Workers Static Assets)')
           PY
           echo "dir=$DIR" >> "$GITHUB_OUTPUT"
           echo "Validated dist: $DIR"

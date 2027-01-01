@@ -96,7 +96,7 @@ def verify_apk(path: Path, require_no_signature: bool = False) -> None:
     ]
     if bundled_audio:
         raise SystemExit(
-            f"APK 不应再打包内置音频（应托管在 Cloudflare R2）：{len(bundled_audio)} 个条目，"
+            f"APK 不应打包内置音频（发布包请使用远程 AUDIO_BASE_URL 或不含音频的构建）：{len(bundled_audio)} 个条目，"
             f"例如 {bundled_audio[0]!r}"
         )
     print(

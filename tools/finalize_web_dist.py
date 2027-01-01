@@ -9,13 +9,11 @@ The script is intentionally standard-library-only and deterministic:
 - injects WebAssembly/module preload links into index.html;
 - copies _headers, manifest, icons, LICENSE/NOTICE/THIRD_PARTY_NOTICES.md and licenses/
   into the dist so every static deployment carries the notices;
-- writes the service worker precache list (hashed assets + Web font, never remote audio);
-- prunes audio files that Amper may bundle from a local `shared/composeResources/files/audio`
-  checkout (the directory is gitignored, but local builds copy it into the dist).
+- writes the service worker precache list (hashed assets + Web font, never remote audio).
 
-Built-in audio is loaded at runtime from Cloudflare R2, so the static payload carries no
-audio files; caching/range behavior is controlled by the bucket and HTTP headers instead of
-the service worker.
+Built-in audio is bundled from `shared/composeResources/files/audio/` into the dist and
+served from Workers Static Assets at the same-origin Compose resource path; the service
+worker leaves audio requests to the browser HTTP cache.
 """
 from __future__ import annotations
 
@@ -47,29 +45,15 @@ STATIC_FILES = [
 LICENSE_FILES = ["LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md"]
 FONT_PATH = "composeResources/com.tutupai.newnana.web.resources/font/noto_sans_sc_vf.woff2"
 BUNDLED_AUDIO_DIR = "composeResources/com.tutupai.newnana.resources/files/audio"
-AUDIO_SUFFIXES = {".mp3", ".wav", ".flac", ".aac", ".m4a", ".ogg"}
 PRELOAD_START = "    <!-- newnana:asset-preloads -->"
 PRELOAD_END = "    <!-- /newnana:asset-preloads -->"
 
 
-def prune_bundled_audio(root: Path) -> int:
-    """Drop audio copied from a local shared composeResources checkout before static deploy."""
-    removed = 0
+def count_bundled_audio(root: Path) -> int:
     audio_dir = root / BUNDLED_AUDIO_DIR
-    if audio_dir.is_dir():
-        removed = sum(1 for path in audio_dir.rglob("*") if path.is_file())
-        shutil.rmtree(audio_dir)
-        files_dir = audio_dir.parent
-        if files_dir.is_dir() and not any(files_dir.iterdir()):
-            files_dir.rmdir()
-    leftovers = [
-        str(path.relative_to(root))
-        for path in root.rglob("*")
-        if path.is_file() and path.suffix.lower() in AUDIO_SUFFIXES
-    ]
-    if leftovers:
-        raise SystemExit(f"Web dist still contains audio files: {leftovers[:5]}")
-    return removed
+    if not audio_dir.is_dir():
+        return 0
+    return sum(1 for path in audio_dir.rglob("*") if path.is_file())
 
 
 def strip_wasm_name_section(data: bytes) -> bytes:
@@ -327,12 +311,11 @@ def main() -> int:
     copy_static_resources(root, resources)
     copied_licenses = copy_license_files(root, repo)
     render_service_worker(root, resources, mapping)
-    pruned_audio = prune_bundled_audio(root)
+    bundled_audio = count_bundled_audio(root)
     print(f"Finalized {root}")
     print(f"  assets: {len(mapping)} fingerprinted files under assets/")
     print(f"  licenses: {copied_licenses} files under licenses/ plus {', '.join(LICENSE_FILES)}")
-    if pruned_audio:
-        print(f"  pruned local audio: {pruned_audio} files under {BUNDLED_AUDIO_DIR}")
+    print(f"  bundled audio: {bundled_audio} files under {BUNDLED_AUDIO_DIR}")
     print("  files: " + ", ".join(sorted(mapping.values())))
     return 0
 

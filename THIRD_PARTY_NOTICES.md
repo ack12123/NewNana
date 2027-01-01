@@ -31,6 +31,6 @@ NewNana 自有源代码以 [Apache License 2.0](<LICENSE>) 发布。第三方组
 
 ## 音频内容
 
-内置音频及人物相关内容不随 Git 仓库分发；曲目清单以 `shared/src/data/AudioCatalog.kt`（由 `tools/gen_catalog.py` 从外部音频目录生成）为准，版权归原作者及权利人所有。音频不属于 NewNana 自有代码，不适用 Apache-2.0 许可。仓库默认将 `shared/composeResources/files/audio/` 保持在 `.gitignore` 中：开发构建若本地存在该目录（例如从仓库外 `NewNana-audio` 复制），会把音频一并打进本地 APK / Web 产物供调试；对外发布时应改用 Cloudflare R2 远程加载，或确保公开产物不含音频。
+内置音频及人物相关内容不提交到 Git 仓库；曲目清单以 `shared/src/data/AudioCatalog.kt`（由 `tools/gen_catalog.py` 从外部音频目录生成）为准，版权归原作者及权利人所有。音频不属于 NewNana 自有代码，不适用 Apache-2.0 许可。仓库将 `shared/composeResources/files/audio/` 保持在 `.gitignore` 中：本地构建若存在该目录（从仓库外 `NewNana-audio` 复制），会把音频一并打进本地 APK / Web 产物供调试；Web 部署时工作流从 GitHub Release `audio-v1` 附件 `newnana-audio.zip` 取回音频并随 Cloudflare Workers Static Assets 同源发布；Android 对外发布的 APK 默认不打包音频。
 
-若自行托管（如公开 R2 桶）或随安装包/站点分发音频，请事先确认录音与人物相关内容权利人的许可；仅标注“非商业”“个人使用”不能替代授权。
+若自行托管或随安装包/站点分发音频，请事先确认录音与人物相关内容权利人的许可；仅标注“非商业”“个人使用”不能替代授权。

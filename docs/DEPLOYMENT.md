@@ -49,7 +49,7 @@ python tools\finalize_web_dist.py
 python tools\serve_web.py build/tasks/_webApp_buildWasmJsAppWasmJsRelease --port 8080
 ```
 
-`tools/serve_web.py` 提供带单字节 Range 支持的本地静态服务器；配置真实 `AUDIO_BASE_URL` 后内置音频从 Cloudflare R2 加载（占位地址下回退到本地随包资源目录，仓库内不含音频），本地页面访问远程音频需要按 [ASSETS.md](<ASSETS.md>) 配置桶的公共访问、CORS 与 `AUDIO_BASE_URL`。它同时提供与生产一致的
+`tools/serve_web.py` 提供带单字节 Range 支持的本地静态服务器；`AUDIO_BASE_URL` 为占位地址时内置音频按同源随包资源目录从 dist 读取（Git 仓库不含音频，本地构建从 `shared/composeResources/files/audio/` 复制，CI 构建从 GitHub Release `audio-v1` 附件解压），如改为远程地址则按 [ASSETS.md](<ASSETS.md>) 配置。它同时提供与生产一致的
 `/font-fallback/` 同源字体回退代理（转发到 `fonts.gstatic.com/s/`），仅用于生僻字按需回退。
 `finalize_web_dist.py` 会把核心 JS/WASM/CSS 移入 `assets/` 并按内容哈希命名、注入预加载、复制
 `_headers` / manifest / 图标以及 `LICENSE`、`NOTICE`、`THIRD_PARTY_NOTICES.md`、`licenses/`，并生成带构建版本与预缓存清单的 `sw.js`；重复运行是幂等的。
@@ -77,8 +77,8 @@ Web 兼容与缓存约定：
   GitHub Pages 等没有该代理的静态托管会把 `fontFallbackUrl` 置空，
   并直接用随包的 Noto Sans SC 子集作为应用字体（跳过 MiSans CDN，避免 iOS Safari 上远程分片加载不全导致缺字）。
 - `_headers` 对 `/assets/*` 设置一年 `immutable`，`index.html` 与 `sw.js` 保持 `no-cache`，
-  `/composeResources/*`（Web 字体）缓存 30 天并允许 stale-while-revalidate；Service Worker
-  只缓存应用壳与字体，不拦截音频请求。内置音频由 Cloudflare R2 提供，需要配置 CORS。
+  `/composeResources/*`（Web 字体与随包音频）缓存 30 天并允许 stale-while-revalidate；Service Worker
+  只缓存应用壳与字体，不拦截音频请求。内置音频作为 Workers Static Assets 同源静态文件随站点发布。
 - 设置存储以 localStorage 为主、第一方 `newnana_*` 函数性 Cookie（`SameSite=Lax`，HTTPS 下
   `Secure`）为镜像与降级；不使用跟踪 Cookie。
 
@@ -86,15 +86,16 @@ Web 兼容与缓存约定：
 
 `.github/workflows/deploy-web.yml` 通过 `workflow_dispatch` 手动触发执行：
 
-1. 安装 JDK 25，缓存 Kotlin Toolchain 依赖；
-2. `./kotlin build -m webApp -v release` 构建静态站点；
-3. `python3 tools/finalize_web_dist.py` 做资源指纹化、预加载、缓存头、manifest、Service Worker，并把 `LICENSE` / `NOTICE` / `THIRD_PARTY_NOTICES.md` / `licenses/` 复制进发布目录，同时删除本地构建从 `shared/composeResources/files/audio` 复制进 dist 的音频并断言产物零音频（避免本地部署误传未入库的音频）；
-4. 校验 dist 中的 Wasm、Web 字体、哈希资产、`_headers`/`sw.js`、许可文件及单文件大小（≤ 25 MiB），并断言产物未打包任何音频文件（内置音频由 R2 提供）；
-5. 本地起 `serve_web.py`，用 Playwright 对最终 dist 跑 Chromium + WebKit 浏览器烟雾测试；
-6. 通过 `wrangler-action` 执行 `wrangler deploy`，把 `wrangler.toml` 里的 Worker 脚本 `worker/index.js`（`/font-fallback/` 字体代理）和 `[assets]` 静态站点一起部署为 Worker `newnana-web`。
+1. 从 GitHub Release `audio-v1` 下载 `newnana-audio.zip` 并解压到 `shared/composeResources/files/audio/`（Git 仓库不存音频）；
+2. 安装 JDK 25，缓存 Kotlin Toolchain 依赖；
+3. `./kotlin build -m webApp -v release` 构建静态站点；
+4. `python3 tools/finalize_web_dist.py` 做资源指纹化、预加载、缓存头、manifest、Service Worker，并把 `LICENSE` / `NOTICE` / `THIRD_PARTY_NOTICES.md` / `licenses/` 复制进发布目录（保留随包音频）；
+5. 校验 dist 中的 Wasm、Web 字体、哈希资产、`_headers`/`sw.js`、许可文件及单文件大小（≤ 25 MiB），并断言音频文件数量与 `AudioCatalog.kt` 曲目数一致；
+6. 本地起 `serve_web.py`，用 Playwright 对最终 dist 跑 Chromium + WebKit 浏览器烟雾测试；
+7. 通过 `wrangler-action` 执行 `wrangler deploy`，把 `wrangler.toml` 里的 Worker 脚本 `worker/index.js`（`/font-fallback/` 字体代理）和 `[assets]` 静态站点（含音频）一起部署为 Worker `newnana-web`。
 
 需要在仓库 Secrets 配置 `CLOUDFLARE_API_TOKEN` 和 `CLOUDFLARE_ACCOUNT_ID`。首次部署前确认账号已开通 `*.workers.dev` 子域（或改用自定义域名路由）；配置好 Secrets 并验证后，可自行把触发方式改回推送到 `main` 自动部署。
-本地已登录 `wrangler` 时，也可在仓库根目录直接手动发布 Worker `newnana-web`（主站 <https://newnana-web.abu2835181191-41a.workers.dev/>，首次部署无需 API Token）：
+本地已登录 `wrangler` 时，也可在仓库根目录直接手动发布 Worker `newnana-web`（主站 <https://newnana-web.abu2835181191-41a.workers.dev/>，首次部署无需 API Token；本地需已把 `../NewNana-audio` 复制到 `shared/composeResources/files/audio/`）：
 
 ```powershell
 .\kotlin.bat build -m webApp -v release
@@ -105,12 +106,12 @@ npx wrangler@latest deploy
 本机若经本地代理访问 Cloudflare API 不稳定，运行前可清空 `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` 再执行。
 `wrangler deploy` 会按 `wrangler.toml` 同时上传 Worker 脚本与静态资源；`run_worker_first = ["/font-fallback/*"]` 只让字体回退路径进入 Worker，其余静态资源由 Workers Static Assets 直接返回，`_headers` 规则同样生效。
 `*.workers.dev` 在中国大陆部分网络下可能无法直连或较慢，若需稳定访问可绑定自定义域名。
-音频桶、CORS、上传与 `AUDIO_BASE_URL` 的配置步骤见 [ASSETS.md](<ASSETS.md>)。
+Workers Static Assets 免费版每版本上限 20,000 个文件、单文件 25 MiB；音频更新、GitHub Release `audio-v1` 附件维护与可选远程地址配置见 [ASSETS.md](<ASSETS.md>)。
 
 **发布前提示：**
 
-- 仓库不包含音频：内置音频位于仓库外目录，不随仓库、APK 或 Web 产物分发；自行部署公开 R2 桶或对外分发含音频的安装包/站点前，请先确认音频权利。
-- 如只需压缩体积，可先运行 `python tools/slim_audio.py` 预览，再用 `--apply --ffmpeg <路径>` 应用（需要 ffmpeg 与 libmp3lame，原文件会先备份为 zip），然后重新上传到 R2。
+- Git 仓库不包含音频：Web 发布的音频来自 GitHub Release `audio-v1` 附件或本地音频目录，并随 Worker Static Assets 同源分发；对外分发站点、音频包或含音频的安装包前，请先确认音频权利。
+- 如只需压缩体积，可先运行 `python tools/slim_audio.py` 预览，再用 `--apply --ffmpeg <路径>` 应用（需要 ffmpeg 与 libmp3lame，原文件会先备份为 zip），然后更新 `audio-v1` Release 附件（或本地随包目录）。
 - Web 主字体使用 Xiaomi HyperOS / MIUI 官方默认字体 MiSans：按 Miuix 官方示例解析小米官方字体 CSS 并按需加载未修改的 WOFF2 子集（不随包分发、不本地修改或子集化）；官方 CDN 不可用时回退到随包 Noto Sans SC 可变字体子集（WOFF2，SIL OFL 1.1；可用 `python tools/subset_web_font.py --source <NotoSansSC[wght].ttf>` 重新生成，上游来源、哈希与字符覆盖见 `webApp/resources/fonts/PROVENANCE.md`）。Noto 同时用于生僻字 / emoji 按需回退，经同源 `/font-fallback/` 代理加载分片；OFL 许可全文位于 `licenses/OFL-1.1.txt` 并随站点发布。
 
 ## Android Release 打包与签名
@@ -132,8 +133,8 @@ python tools\package_release.py --check deliverables\NewNana-release.apk
 
 - `.github/workflows/test.yml`：推送与 PR 时运行 `./kotlin test -m shared`，配置 JDK 25 与 Android SDK（测试宿主配置与 APK 已随仓库提供，CI 无需额外 aapt2 步骤）。
 - `.github/workflows/lint.yml`：推送与 PR 时先运行 `python3 tools/check_hygiene.py`（隐藏配置与忽略规则、工作流、密钥扫描、许可文件与字体说明、音频不随仓库分发且曲库清单有效、Kotlin 未使用 import 等），再用 ktlint 1.8.0 按 `.editorconfig` 检查 Kotlin 代码格式（排除生成的 `AudioCatalog.kt`、`PinyinData.kt` 与 Robolectric `R.kt` 桩）。音频目录在仓库外，CI 不再重跑 `gen_catalog.py`，本地增删音频后需自行运行并提交 `AudioCatalog.kt`。
-- `.github/workflows/deploy-pages.yml`：推送 `main` 或手动触发时构建 Web Release、finalize 并发布到 GitHub Pages（<https://ack12123.github.io/NewNana/>，无需额外密钥）；GitHub Pages 不提供 Worker 的 `/font-fallback/` 字体回退代理，Web 端在该域名下直接使用随包 Noto Sans SC 子集（跳过 MiSans CDN），其余功能一致。
-- `.github/workflows/deploy-web.yml`：`workflow_dispatch` 手动触发时构建、finalize（含复制许可文件）、校验、跑 Chromium + WebKit 烟雾（含字体延迟/失败启动状态）并部署 Web。
+- `.github/workflows/deploy-pages.yml`：推送 `main` 或手动触发时下载 `audio-v1` 音频包、构建 Web Release、finalize 并发布到 GitHub Pages（<https://ack12123.github.io/NewNana/>，无需额外密钥）；GitHub Pages 不提供 Worker 的 `/font-fallback/` 字体回退代理，Web 端在该域名下直接使用随包 Noto Sans SC 子集（跳过 MiSans CDN），其余功能一致。
+- `.github/workflows/deploy-web.yml`：`workflow_dispatch` 手动触发时下载 `audio-v1` 音频包、构建、finalize（含复制许可文件）、校验（含音频数量与曲库一致）、跑 Chromium + WebKit 烟雾（含字体延迟/失败启动状态）并部署 Web。
 - 本地发布前推荐直接运行 `python tools/verify_all.py`，等价于手动执行上述仓库卫生检查、shared 测试、Web Release 构建与后处理、浏览器烟雾和 Android Debug 构建。
 
 合规义务、隐私与权限现状、发布前检查清单见 [COMPLIANCE.md](<COMPLIANCE.md>)。

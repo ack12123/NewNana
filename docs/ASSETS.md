@@ -1,8 +1,8 @@
 # 音频素材管理
 
-内置音频不随代码仓库分发，统一放在仓库外的音频目录（默认相对仓库根目录的 `../NewNana-audio`，也可用 `NEWNANA_AUDIO_DIR` 覆盖），上传到 Cloudflare R2 后由 Android 与 Web 在播放时按逻辑路径远程加载。Android APK 与 Web 静态产物都不包含音频文件。
+内置音频不提交到 Git 仓库，源文件统一放在仓库外的音频目录（默认相对仓库根目录的 `../NewNana-audio`，也可用 `NEWNANA_AUDIO_DIR` 覆盖）。Web 版构建时从 GitHub Release `audio-v1` 的附件 `newnana-audio.zip` 取回音频，随 Cloudflare Workers Static Assets 同源发布；`AudioCatalog.kt` 仍是曲库的唯一索引。
 
-> **版权提示：** 内置音频（曲目数以 `shared/src/data/AudioCatalog.kt` 以及外部音频目录为准）的版权归原作者及权利人所有，不随仓库分发，也不适用项目的 Apache-2.0 许可，详见 [THIRD_PARTY_NOTICES.md](<../THIRD_PARTY_NOTICES.md>)。R2 公共访问地址或随安装包/站点分发都需先确认相应权利。
+> **版权提示：** 内置音频（曲目数以 `shared/src/data/AudioCatalog.kt` 以及外部音频目录为准）的版权归原作者及权利人所有，不随 Git 仓库分发，也不适用项目的 Apache-2.0 许可，详见 [THIRD_PARTY_NOTICES.md](<../THIRD_PARTY_NOTICES.md>)。公开托管或随安装包/站点分发前请先确认相应权利。
 
 ## 目录与命名
 
@@ -22,68 +22,36 @@
 - 目录即分类：一级为角色/系列，二级为娜娜的子分类（允许空分类占位）。
 - 文件名（不含扩展名）即界面显示标题，建议使用可读中文名。
 - 支持 `mp3 / wav / flac / aac / m4a / ogg`（大小写不敏感）。
-- 代码中的逻辑路径相对音频根目录（即 R2 桶根目录），例如 `娜娜/恢复了力气和手段/道歉.mp3`。
-- `.gitignore` 忽略 `shared/composeResources/files/audio/`，避免音频被误放回仓库。
+- 代码中的逻辑路径相对音频根目录，例如 `娜娜/恢复了力气和手段/道歉.mp3`。
+- `shared/composeResources/files/audio/` 被 `.gitignore` 忽略：本地构建可从 `../NewNana-audio` 复制到这里（Amper 会把它打进 Web/Android 调试产物），Git 仓库不跟踪音频；GitHub Actions 构建 Web 时自动从 `audio-v1` Release 附件解压到该目录。
 
 ## 引用与播放
 
 - `shared/src/data/AudioCatalog.kt` 由 `tools/gen_catalog.py` 扫描外部音频目录生成，是曲库的唯一索引；不要手改。
-- R2 公共访问基地址配置在 `shared/src/player/AudioEndpoint.kt` 的 `AUDIO_BASE_URL`（HTTPS，结尾不带 `/`）。两端播放时通过 `audioUrl(path)` 拼接地址，并按路径分段做 UTF-8 百分号编码，保留 `/` 分隔符，确保中文、空格等字符在 Android 与 Web 上都能正确请求。
-- `AUDIO_BASE_URL` 仍为占位地址时，两端回退到本地随包资源目录 `shared/composeResources/files/audio/`（已被 gitignore，仓库不含该目录），便于离线调试；填入真实地址后自动改走远程加载。
-- Android 的 `AndroidAudioEngine` 对内置曲目调用 `MediaPlayer.setDataSource(url)` 流式播放，占位地址下改用 `AssetFileDescriptor` 读取随包资源；导入音频仍直接读取应用私有目录下的本地文件；因此 Manifest 声明了 `INTERNET` 权限，且只允许 HTTPS（`usesCleartextTraffic="false"`）。
-- Web 的 `WasmAudioEngine` 把 `audio.src` 设为远程 URL（占位地址下为站点内随包资源路径）；拖动进度条时通过 `fetch` 拉取当前曲目为 Blob 以规避托管方 Range 兼容问题，因此需要 R2 桶允许站点来源跨域读取。
+- `shared/src/player/AudioEndpoint.kt` 的 `AUDIO_BASE_URL` 默认保持占位地址：
+  - **Web**：按同源路径 `composeResources/com.tutupai.newnana.resources/files/audio/...` 请求 Workers Static Assets 上的音频（`finalize_web_dist.py` 会保留 dist 中的音频，Service Worker 不拦截音频请求，交给浏览器 HTTP 缓存；Workers Static Assets 对 Range 支持不完整，`WasmAudioEngine` 在拖动进度时通过同源 `fetch` 取整包 Blob 后跳转）。
+  - **Android**：占位地址下用 `AssetFileDescriptor` 读取随包资源；导入音频始终读取应用私有目录下的本地文件。
+- 如果把 `AUDIO_BASE_URL` 填成真实 HTTPS 地址（例如可选的 Cloudflare R2 桶），两端会自动改走远程 `audioUrl(path)` 流式加载；Web 跨域读取需配置对应桶的 CORS。
+- Workers Static Assets 免费版每个 Worker 版本最多 20,000 个文件、单文件不超过 25 MiB；当前音频目录远低于这些限制。GitHub Actions 在部署前会校验 dist 中音频文件数量与 `AudioCatalog.kt` 的曲目数一致。
 
-## 配置 Cloudflare R2
+## 更新音频包（GitHub Release `audio-v1`）
 
-1. 创建 R2 桶（例如 `newnana-audio`），对象键保持与音频根目录相同的相对路径，例如 `娜娜/恢复了力气和手段/道歉.mp3`。
-2. 开启公共访问：推荐给桶绑定自定义域名；也可以使用 R2 提供的 `https://pub-<hash>.r2.dev` 公共开发地址（仅建议本地测试）。把访问地址填入 `AUDIO_BASE_URL`。
-3. 在桶的 CORS 策略中允许 Web 站点读取（Android 原生请求不受 CORS 限制；Web 的 `fetch` 与 Range 播放需要）：
+1. 在外部音频目录（默认 `../NewNana-audio`）中增删或替换文件；如放在其他位置，设置环境变量 `NEWNANA_AUDIO_DIR`。
+2. 重新生成曲库清单：
 
-   ```json
-   [
-     {
-       "AllowedOrigins": ["https://newnana-web.abu2835181191-41a.workers.dev", "https://ack12123.github.io"],
-       "AllowedMethods": ["GET", "HEAD"],
-       "AllowedHeaders": ["Range"],
-       "ExposeHeaders": ["Content-Length", "Content-Range", "Accept-Ranges", "ETag"],
-       "MaxAgeSeconds": 86400
-     }
-   ]
-   ```
-
-   本地联调时可把 `AllowedOrigins` 暂时设为 `["*"]`，确认可用后再收紧到实际域名。
-
-4. 上传音频（任选其一，推荐 rclone 同步）：
-
-   ```powershell
-   # rclone：先在 R2 控制台创建 S3 API 令牌，再配置 r2 远端
-   rclone config create r2 s3 provider Cloudflare access_key_id <KEY_ID> secret_access_key <SECRET> endpoint https://<ACCOUNT_ID>.r2.cloudflarestorage.com
-   rclone copy "..\NewNana-audio" r2:newnana-audio --transfers 8 --header-upload "Cache-Control: public, max-age=31536000, immutable"
-   ```
-
-   或用 wrangler 逐个上传（首次使用先 `npx wrangler login`）：
-
-   ```powershell
-   $bucket = "newnana-audio"
-   $root = "..\NewNana-audio"
-   $mimes = @{ ".mp3" = "audio/mpeg"; ".wav" = "audio/wav"; ".m4a" = "audio/mp4"; ".aac" = "audio/aac"; ".ogg" = "audio/ogg"; ".flac" = "audio/flac" }
-   Get-ChildItem $root -Recurse -File | ForEach-Object {
-     $key = $_.FullName.Substring($root.Length + 1) -replace '\\', '/'
-     $mime = $mimes[$_.Extension.ToLower()]
-     npx wrangler r2 object put "$bucket/$key" --file="$($_.FullName)" --content-type="$mime" --cache-control="public, max-age=31536000, immutable" --remote
-   }
-   ```
-
-   上传后确认对象的 `Content-Type` 为 `audio/mpeg`（其他扩展名对应各自的音频 MIME），中文路径可直接用浏览器访问百分号编码后的地址验证。
-
-## 增删音频
-
-1. 在外部音频目录（默认 `../NewNana-audio`）中增删文件；如放在其他位置，设置环境变量 `NEWNANA_AUDIO_DIR`。
-2. 刷新清单并同步上传到 R2：
    ```powershell
    python tools/gen_catalog.py
    ```
-3. 重新构建 Android / Web（产物不再包含音频）。
+
+3. 本地调试可把音频同步到随包目录（已被 gitignore）：`robocopy "..\NewNana-audio" "shared\composeResources\files\audio" /MIR`（或手动复制）。
+4. 重新打包并上传/覆盖 `audio-v1` Release 附件（`newnana-audio.zip` 内为相对音频根目录的路径）：
+
+   ```powershell
+   python -c "import pathlib, zipfile; root = pathlib.Path(r'..\NewNana-audio'); z = zipfile.ZipFile(r'newnana-audio.zip', 'w', zipfile.ZIP_DEFLATED); [z.write(p, p.relative_to(root).as_posix()) for p in sorted(root.rglob('*')) if p.is_file()]; z.close()"
+   gh release upload audio-v1 newnana-audio.zip --repo ack12123/NewNana --clobber
+   ```
+
+5. 推送提交后，`deploy-web.yml` / `deploy-pages.yml` 会在构建前下载该 Release 附件并解压到 `shared/composeResources/files/audio/`，再随 Worker Static Assets 或 GitHub Pages 发布；本地部署则使用本地随包目录，直接 `npx wrangler deploy` 即可。
 
 ## 体积精简
 
@@ -97,4 +65,4 @@ python tools/slim_audio.py
 python tools/slim_audio.py --apply --ffmpeg "<ffmpeg.exe 路径>"
 ```
 
-默认语音类为 44.1 kHz 单声道 32 kbps，含「吟唱 / 贝塔 / AI处理娜娜」的目录按 64 kbps 处理；文件名、路径与目录结构保持不变。压缩后重新上传到 R2 即可。压缩前后的文件体积与汇总以脚本实际输出为准，文档不再记录会随曲库变动的固定数字。
+默认语音类为 44.1 kHz 单声道 32 kbps，含「吟唱 / 贝塔 / AI处理娜娜」的目录按 64 kbps 处理；文件名、路径与目录结构保持不变。压缩后按上面的步骤更新 `audio-v1` Release 附件并重新部署即可。压缩前后的文件体积与汇总以脚本实际输出为准，文档不再记录会随曲库变动的固定数字。

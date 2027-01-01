@@ -154,51 +154,55 @@ def fingerprint_assets(root: Path) -> dict[str, str]:
             f"dist {root} is missing core files {missing}. Run `./kotlin build -m webApp -v release` first."
         )
 
-    processed: dict[str, bytes] = {}
+    file_bytes: dict[str, bytes] = {}
     for name in CORE_FILES:
         if name.endswith(".wasm"):
             raw = (root / name).read_bytes()
             stripped = strip_wasm_name_section(raw)
             if len(stripped) < len(raw):
-                processed[name] = stripped
                 print(f"  stripped name section: {name} {len(raw):,} -> {len(stripped):,} bytes")
-    digests = {}
-    for name in CORE_FILES:
-        data = processed[name] if name in processed else (root / name).read_bytes()
-        digests[name] = hashlib.sha256(data).hexdigest()
-    new_names = {name: hashed_name(name, digests[name]) for name in CORE_FILES}
+                raw = stripped
+            file_bytes[name] = raw
+        else:
+            file_bytes[name] = (root / name).read_bytes()
+
+    # Hash after rewriting imports: an immutable JS URL must change whenever its Wasm
+    # dependency hash changes, otherwise cached clients keep requesting the old Wasm URL.
+    new_names: dict[str, str] = {}
+
+    def register(name: str) -> None:
+        digest = hashlib.sha256(file_bytes[name]).hexdigest()
+        new_names[name] = hashed_name(name, digest)
+
+    for name in ("webApp.wasm", "skiko.wasm", "webApp.js-builtins.mjs", "styles.css", "import-map-loader.js"):
+        register(name)
+
+    content = file_bytes["skiko.mjs"].decode("utf-8")
+    content = rewrite_reference(content, "skiko.wasm", new_names["skiko.wasm"])
+    file_bytes["skiko.mjs"] = content.encode("utf-8")
+    register("skiko.mjs")
+
+    content = file_bytes["webApp.import-object.mjs"].decode("utf-8")
+    # Only rewrite the ES import specifiers. The Wasm import object below keeps the
+    # original module key './skiko.mjs' because that name is compiled into webApp.wasm.
+    content = content.replace("from './skiko.mjs'", f"from './{new_names['skiko.mjs']}'")
+    content = content.replace(
+        "from './webApp.js-builtins.mjs'",
+        f"from './{new_names['webApp.js-builtins.mjs']}'",
+    )
+    file_bytes["webApp.import-object.mjs"] = content.encode("utf-8")
+    register("webApp.import-object.mjs")
+
+    content = file_bytes["webApp.mjs"].decode("utf-8")
+    content = rewrite_reference(content, "webApp.import-object.mjs", new_names["webApp.import-object.mjs"])
+    content = rewrite_reference(content, "webApp.wasm", new_names["webApp.wasm"])
+    file_bytes["webApp.mjs"] = content.encode("utf-8")
+    register("webApp.mjs")
+
     assets = root / "assets"
     assets.mkdir(parents=True, exist_ok=True)
-
     for name in CORE_FILES:
-        target = assets / new_names[name]
-        if name in processed:
-            target.write_bytes(processed[name])
-        elif name == "webApp.mjs":
-            content = (root / name).read_text(encoding="utf-8")
-            content = rewrite_reference(content, "webApp.import-object.mjs", new_names["webApp.import-object.mjs"])
-            content = rewrite_reference(content, "webApp.wasm", new_names["webApp.wasm"])
-            target.write_text(content, encoding="utf-8", newline="\n")
-        elif name == "webApp.import-object.mjs":
-            content = (root / name).read_text(encoding="utf-8")
-            # Only rewrite the ES import specifiers. The Wasm import object below keeps the
-            # original module key './skiko.mjs' because that name is compiled into webApp.wasm.
-            content = content.replace(
-                "from './skiko.mjs'", f"from './{new_names['skiko.mjs']}'"
-            )
-            content = content.replace(
-                "from './webApp.js-builtins.mjs'",
-                f"from './{new_names['webApp.js-builtins.mjs']}'",
-            )
-            target.write_text(content, encoding="utf-8", newline="\n")
-        elif name == "skiko.mjs":
-            content = (root / name).read_text(encoding="utf-8")
-            content = rewrite_reference(content, "skiko.wasm", new_names["skiko.wasm"])
-            target.write_text(content, encoding="utf-8", newline="\n")
-        else:
-            shutil.copy2(root / name, target)
-
-    for name in CORE_FILES:
+        (assets / new_names[name]).write_bytes(file_bytes[name])
         (root / name).unlink()
 
     return {name: f"assets/{new_names[name]}" for name in CORE_FILES}

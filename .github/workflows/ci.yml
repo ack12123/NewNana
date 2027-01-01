@@ -1,0 +1,53 @@
+name: Web & Android CI
+
+# 仅用于 pull_request / 手动校验，不参与 main 分支部署：
+# - web：复用 build-web.yml 完成 Web Release 构建、finalize 与 Locate wasm dist 断言；
+# - android-debug：执行 androidApp Debug 编译检查。
+# push 到 main 的部署仍由 deploy-web.yml 与 deploy-pages.yml 各自负责。
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    uses: ./.github/workflows/build-web.yml
+
+  android-debug:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+
+      # 与 build-web.yml / test.yml 使用同一组 Kotlin Toolchain 0.15 缓存路径与 key。
+      - name: Cache Kotlin Toolchain & deps
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.cache/JetBrains/Kotlin
+            ~/.m2/repository
+          key: kotlin-toolchain-${{ runner.os }}-${{ hashFiles('kotlin', 'kotlin.bat', '*.module-template.yaml', '**/module.yaml', '**/project.yaml') }}
+          restore-keys: |
+            kotlin-toolchain-${{ runner.os }}-
+
+      - name: Build androidApp Debug
+        run: |
+          chmod +x ./kotlin
+          ./kotlin build -m androidApp -p android

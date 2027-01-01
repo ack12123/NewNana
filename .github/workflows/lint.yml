@@ -24,6 +24,9 @@ jobs:
       - name: Run repository hygiene checks
         run: python3 tools/check_hygiene.py
 
+      - name: Run Python tool tests
+        run: python3 -m unittest discover -s tools -p 'test_*.py' -v
+
   ktlint:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -39,7 +42,11 @@ jobs:
 
       - name: Run ktlint
         run: |
-          curl -fsSL -o ktlint.jar https://repo1.maven.org/maven2/com/pinterest/ktlint/ktlint-cli/1.8.0/ktlint-cli-1.8.0-all.jar
+          KTLINT_VERSION=1.8.0
+          KTLINT_SHA256=369ad2b789f95a011f807e1fcb690ccef80bd7cd014fd139e73ae82dcc0baeab
+          curl -fsSL -o ktlint.jar \
+            "https://repo1.maven.org/maven2/com/pinterest/ktlint/ktlint-cli/${KTLINT_VERSION}/ktlint-cli-${KTLINT_VERSION}-all.jar"
+          echo "${KTLINT_SHA256}  ktlint.jar" | sha256sum -c -
           java -jar ktlint.jar \
             "shared/src/**/*.kt" \
             "shared/src@android/**/*.kt" \

@@ -1,6 +1,7 @@
 name: Deploy Web (GitHub Pages)
 
-# 推送 main 或手动触发：构建 Web Release（含 audio-v1 Release 包的音频），finalize 后发布到 GitHub Pages。
+# 推送 main 或手动触发：复用 build-web.yml 构建 Web Release（含 audio-v1 Release 包的音频）并校验 dist，
+# 再把共享产物发布到 GitHub Pages。
 # 站点地址：https://ack12123.github.io/NewNana/
 # GitHub Pages 不提供根目录 functions/ 的字体回退代理（/font-fallback/ 仅 Cloudflare Workers 可用），
 # 其余功能与本地/Cloudflare 构建一致。
@@ -21,43 +22,20 @@ concurrency:
 
 jobs:
   build:
+    uses: ./.github/workflows/build-web.yml
+
+  deploy:
+    needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - name: Set up JDK 25
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+      - name: Download web dist artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          distribution: temurin
-          java-version: "25"
-
-      - name: Cache toolchain & deps
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: |
-            ~/.kotlin
-            ~/.gradle
-          key: pages-${{ runner.os }}-${{ hashFiles('kotlin', 'kotlin.bat', '**/module.yaml', '**/project.yaml') }}
-          restore-keys: |
-            pages-${{ runner.os }}-
-
-      - name: Fetch built-in audio bundle
-        run: |
-          mkdir -p shared/composeResources/files/audio
-          curl -fL --retry 3 -o "$RUNNER_TEMP/newnana-audio.zip" \
-            "https://github.com/${{ github.repository }}/releases/download/audio-v1/newnana-audio.zip"
-          unzip -q "$RUNNER_TEMP/newnana-audio.zip" -d shared/composeResources/files/audio
-          find shared/composeResources/files/audio -type f | wc -l
-
-      - name: Build webApp (Kotlin/Wasm)
-        run: |
-          chmod +x ./kotlin
-          ./kotlin build -m webApp -v release
-
-      - name: Finalize Web dist
-        run: python3 tools/finalize_web_dist.py
+          name: newnana-web-dist
+          path: build/tasks/_webApp_buildWasmJsAppWasmJsRelease
 
       - name: Setup Pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
@@ -67,13 +45,6 @@ jobs:
         with:
           path: build/tasks/_webApp_buildWasmJsAppWasmJsRelease
 
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

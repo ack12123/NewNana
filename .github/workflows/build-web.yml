@@ -1,0 +1,132 @@
+name: Build Web (reusable)
+
+# 供 deploy-web.yml、deploy-pages.yml 与 PR 校验共用：下载音频包、构建 Kotlin/Wasm Release、
+# finalize 并执行完整的 dist 断言，最后上传构建产物供各部署/验证 job 复用。
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      # Kotlin Toolchain 0.15 在 Linux 的共享缓存根为 ~/.cache/JetBrains/Kotlin
+      # （含 cli/ 引导缓存、.m2.cache、download/extract 缓存及 JDK/SDK 供给）；
+      # ~/.m2/repository 仅用于 Robolectric 运行时。与 test.yml / ci.yml 保持同一组路径。
+      - name: Cache Kotlin Toolchain & deps
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.cache/JetBrains/Kotlin
+            ~/.m2/repository
+          key: kotlin-toolchain-${{ runner.os }}-${{ hashFiles('kotlin', 'kotlin.bat', '*.module-template.yaml', '**/module.yaml', '**/project.yaml') }}
+          restore-keys: |
+            kotlin-toolchain-${{ runner.os }}-
+
+      - name: Fetch built-in audio bundle
+        run: |
+          mkdir -p shared/composeResources/files/audio
+          curl -fL --retry 3 -o "$RUNNER_TEMP/newnana-audio.zip" \
+            "https://github.com/${{ github.repository }}/releases/download/audio-v1/newnana-audio.zip"
+          unzip -q "$RUNNER_TEMP/newnana-audio.zip" -d shared/composeResources/files/audio
+          find shared/composeResources/files/audio -type f | wc -l
+
+      - name: Build webApp (Kotlin/Wasm)
+        run: |
+          chmod +x ./kotlin
+          ./kotlin build -m webApp -v release
+
+      - name: Finalize Web dist (fingerprints, headers, service worker, licenses)
+        run: python3 tools/finalize_web_dist.py
+
+      # 固定版本已实构的 Release 目录；禁止从旧目录/测试报告随意选第一个 index.html。
+      - name: Locate wasm dist
+        id: dist
+        run: |
+          DIR="build/tasks/_webApp_buildWasmJsAppWasmJsRelease"
+          test -s "$DIR/index.html"
+          test -s "$DIR/_headers"
+          test -s "$DIR/sw.js"
+          test -s "$DIR/manifest.webmanifest"
+          test -s "$DIR/apple-touch-icon.png"
+          test -s "$DIR/icon-192.png"
+          test -s "$DIR/icon-512.png"
+          test -s "$DIR/fonts/PROVENANCE.md"
+          test -s "$DIR/LICENSE"
+          test -s "$DIR/NOTICE"
+          test -s "$DIR/THIRD_PARTY_NOTICES.md"
+          test -s "$DIR/licenses/Apache-2.0.txt"
+          test -s "$DIR/licenses/MIT-MaterialKolor.txt"
+          test -s "$DIR/licenses/OFL-1.1.txt"
+          test -s "$DIR/licenses/BSD-3-Clause-Skia.txt"
+          test -d "$DIR/composeResources/com.tutupai.newnana.resources/files/audio"
+          test -s wrangler.toml
+          test -s worker/index.js
+          python3 - "$DIR" <<'PY'
+          from pathlib import Path
+          import re
+          import sys
+          root = Path(sys.argv[1])
+          files = [p for p in root.rglob('*') if p.is_file()]
+          assert any(p.suffix == '.wasm' for p in files), 'Missing Wasm payload'
+          assert (root / 'assets').is_dir(), 'Missing fingerprinted assets directory'
+          for pattern in (
+              'webApp.*.mjs', 'webApp.*.wasm', 'webApp.import-object.*.mjs',
+              'webApp.js-builtins.*.mjs', 'skiko.*.mjs', 'skiko.*.wasm',
+              'styles.*.css', 'import-map-loader.*.js',
+          ):
+              assert list((root / 'assets').glob(pattern)), f'Missing fingerprinted asset: {pattern}'
+          for legacy in ('webApp.mjs', 'webApp.wasm', 'skiko.mjs', 'skiko.wasm', 'styles.css', 'import-map-loader.js'):
+              assert not (root / legacy).exists(), f'Unfingerprinted legacy asset left at root: {legacy}'
+          index = (root / 'index.html').read_text(encoding='utf-8')
+          assert 'src="webApp.mjs"' not in index and 'href="styles.css"' not in index, 'index.html was not rewritten'
+          assert '{{kotlin.scripts}}' not in index, 'Unresolved Kotlin scripts placeholder'
+          assert 'assets/webApp.' in index and 'rel="modulepreload"' in index, 'Missing fingerprinted entry/preloads'
+          headers = (root / '_headers').read_text(encoding='utf-8')
+          assert '/assets/*' in headers and 'immutable' in headers, '_headers missing immutable asset rule'
+          assert '/sw.js' in headers and 'no-cache' in headers, '_headers missing service worker revalidation'
+          sw = (root / 'sw.js').read_text(encoding='utf-8')
+          assert '__NENANA_' not in sw, 'Service worker template was not rendered'
+          assert 'newnana-' in sw and 'caches.open' in sw, 'Service worker missing cache logic'
+          manifest = (root / 'manifest.webmanifest').read_text(encoding='utf-8')
+          assert 'icon-512.png' in manifest, 'Manifest missing app icons'
+          font_files = [p for p in files if p.name == 'noto_sans_sc_vf.woff2']
+          assert any(p.name == 'noto_sans_sc_vf.woff2' for p in files), 'Missing subset Web font'
+          # 1100 KiB = 1,126,400 bytes；口径与报错信息保持一致（不混写 MiB）。
+          font_budget_kib = 1100
+          assert all(p.stat().st_size <= font_budget_kib * 1024 for p in font_files), (
+              f'Web font subset grew beyond {font_budget_kib} KiB ({font_budget_kib * 1024} bytes) budget'
+          )
+          audio = [p for p in files if p.suffix.lower() in {'.mp3', '.wav', '.flac', '.aac', '.m4a', '.ogg'}]
+          catalog = Path('shared/src/data/AudioCatalog.kt').read_text(encoding='utf-8')
+          track_count = len(re.findall(r'^\s*Track\(', catalog, re.M))
+          assert track_count > 0, 'AudioCatalog.kt has no tracks'
+          assert audio, 'Missing built-in audio assets in Web dist (audio-v1 release bundle not fetched?)'
+          assert len(audio) == track_count, f'Bundled audio {len(audio)} files != catalog tracks {track_count}'
+          oversized = [(str(p.relative_to(root)), p.stat().st_size) for p in files if p.stat().st_size > 25 * 1024 * 1024]
+          assert not oversized, f'Cloudflare Workers 静态资源 25 MiB per-file limit: {oversized}'
+          print(f'Validated {len(files)} files, {len(audio)} bundled audio files (Workers Static Assets)')
+          PY
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+          echo "Validated dist: $DIR"
+
+      - name: Upload web dist artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: newnana-web-dist
+          path: ${{ steps.dist.outputs.dir }}
+          if-no-files-found: error
+          retention-days: 1

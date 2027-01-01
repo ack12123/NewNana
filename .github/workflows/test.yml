@@ -41,23 +41,20 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
 
-      # 三份缓存（最佳努力，未命中仅变慢不报错）：
-      #   ~/.cache/JetBrains      工具链自举（JRE + Amper 发行包）
-      #   ~/.local/share/JetBrains 工具链 JDK 供给 + Amper 的 .m2 依赖缓存
-      #   ~/.gradle                Amper 可能复用的一部分制品
-      #   ~/.m2/repository         Robolectric 运行时下载 android-all 的本地仓
-      # key 含 kotlin 脚本（内嵌工具链版本与 sha256）与全部模块配置。
+      # Kotlin Toolchain 0.15 在 Linux 的缓存（最佳努力，未命中仅变慢不报错）：
+      #   ~/.cache/JetBrains/Kotlin  共享缓存根（含 cli/ 引导缓存、.m2.cache、download/extract
+      #                              缓存及 JDK / Android SDK 供给；受 XDG_CACHE_HOME 影响）
+      #   ~/.m2/repository           Robolectric 运行时下载 android-all 的本地仓
+      # key 含 kotlin 脚本（内嵌工具链版本与 sha256）、公共模板与全部模块配置。
       - name: Cache toolchain & dependencies
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
-            ~/.cache/JetBrains
-            ~/.local/share/JetBrains
-            ~/.gradle
+            ~/.cache/JetBrains/Kotlin
             ~/.m2/repository
-          key: test-${{ runner.os }}-${{ hashFiles('kotlin', 'kotlin.bat', '**/module.yaml', '**/project.yaml') }}
+          key: kotlin-toolchain-${{ runner.os }}-${{ hashFiles('kotlin', 'kotlin.bat', '*.module-template.yaml', '**/module.yaml', '**/project.yaml') }}
           restore-keys: |
-            test-${{ runner.os }}-
+            kotlin-toolchain-${{ runner.os }}-
 
       - name: Run shared tests (Robolectric + Compose UI)
         run: |

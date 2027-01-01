@@ -1,7 +1,8 @@
 name: Deploy Web (Cloudflare Workers)
 
-# 网页版部署：源码在 GitHub；GitHub Actions 编译 Kotlin/Wasm 产物并从 audio-v1 Release 包取回内置音频，
-# 再由 Cloudflare Workers（Static Assets + /font-fallback/ 字体代理）对外提供站点。注意：Cloudflare 只“托管/分发”，不负责编译。
+# 网页版部署：源码在 GitHub；共享的 build-web.yml 编译 Kotlin/Wasm 产物并从 audio-v1 Release 包取回内置音频，
+# 本工作流下载构建产物、跑浏览器烟雾测试后由 Cloudflare Workers（Static Assets + /font-fallback/ 字体代理）对外提供站点。
+# 注意：Cloudflare 只“托管/分发”，不负责编译。
 
 on:
   push:
@@ -16,112 +17,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-deploy:
+  build:
+    uses: ./.github/workflows/build-web.yml
+
+  deploy:
+    needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Set up JDK 25
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+      - name: Download web dist artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          distribution: temurin
-          java-version: "25"
-
-      # Kotlin Toolchain 首次会自举 JRE + Amper 发行包；缓存以加速（路径为最佳努力，未命中不报错）
-      - name: Cache toolchain & deps
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: |
-            ~/.kotlin
-            ~/.gradle
-          key: toolchain-${{ runner.os }}-${{ hashFiles('kotlin', 'kotlin.bat', '**/module.yaml', '**/project.yaml') }}
-          restore-keys: |
-            toolchain-${{ runner.os }}-
-
-      - name: Fetch built-in audio bundle
-        run: |
-          mkdir -p shared/composeResources/files/audio
-          curl -fL --retry 3 -o "$RUNNER_TEMP/newnana-audio.zip" \
-            "https://github.com/${{ github.repository }}/releases/download/audio-v1/newnana-audio.zip"
-          unzip -q "$RUNNER_TEMP/newnana-audio.zip" -d shared/composeResources/files/audio
-          find shared/composeResources/files/audio -type f | wc -l
-
-      - name: Build webApp (Kotlin/Wasm)
-        run: |
-          chmod +x ./kotlin
-          ./kotlin build -m webApp -v release
-
-      - name: Finalize Web dist (fingerprints, headers, service worker, licenses)
-        run: |
-          python3 tools/finalize_web_dist.py
-
-      # 固定版本已实构的 Release 目录；禁止从旧目录/测试报告随意选第一个 index.html。
-      - name: Locate wasm dist
-        id: dist
-        run: |
-          DIR="build/tasks/_webApp_buildWasmJsAppWasmJsRelease"
-          test -s "$DIR/index.html"
-          test -s "$DIR/_headers"
-          test -s "$DIR/sw.js"
-          test -s "$DIR/manifest.webmanifest"
-          test -s "$DIR/apple-touch-icon.png"
-          test -s "$DIR/icon-192.png"
-          test -s "$DIR/icon-512.png"
-          test -s "$DIR/fonts/PROVENANCE.md"
-          test -s "$DIR/LICENSE"
-          test -s "$DIR/NOTICE"
-          test -s "$DIR/THIRD_PARTY_NOTICES.md"
-          test -s "$DIR/licenses/Apache-2.0.txt"
-          test -s "$DIR/licenses/MIT-MaterialKolor.txt"
-          test -s "$DIR/licenses/OFL-1.1.txt"
-          test -s "$DIR/licenses/BSD-3-Clause-Skia.txt"
-          test -d "$DIR/composeResources/com.tutupai.newnana.resources/files/audio"
-          test -s wrangler.toml
-          test -s worker/index.js
-          python3 - "$DIR" <<'PY'
-          from pathlib import Path
-          import re
-          import sys
-          root = Path(sys.argv[1])
-          files = [p for p in root.rglob('*') if p.is_file()]
-          assert any(p.suffix == '.wasm' for p in files), 'Missing Wasm payload'
-          assert (root / 'assets').is_dir(), 'Missing fingerprinted assets directory'
-          for pattern in (
-              'webApp.*.mjs', 'webApp.*.wasm', 'webApp.import-object.*.mjs',
-              'webApp.js-builtins.*.mjs', 'skiko.*.mjs', 'skiko.*.wasm',
-              'styles.*.css', 'import-map-loader.*.js',
-          ):
-              assert list((root / 'assets').glob(pattern)), f'Missing fingerprinted asset: {pattern}'
-          for legacy in ('webApp.mjs', 'webApp.wasm', 'skiko.mjs', 'skiko.wasm', 'styles.css', 'import-map-loader.js'):
-              assert not (root / legacy).exists(), f'Unfingerprinted legacy asset left at root: {legacy}'
-          index = (root / 'index.html').read_text(encoding='utf-8')
-          assert 'src="webApp.mjs"' not in index and 'href="styles.css"' not in index, 'index.html was not rewritten'
-          assert '{{kotlin.scripts}}' not in index, 'Unresolved Kotlin scripts placeholder'
-          assert 'assets/webApp.' in index and 'rel="modulepreload"' in index, 'Missing fingerprinted entry/preloads'
-          headers = (root / '_headers').read_text(encoding='utf-8')
-          assert '/assets/*' in headers and 'immutable' in headers, '_headers missing immutable asset rule'
-          assert '/sw.js' in headers and 'no-cache' in headers, '_headers missing service worker revalidation'
-          sw = (root / 'sw.js').read_text(encoding='utf-8')
-          assert '__NENANA_' not in sw, 'Service worker template was not rendered'
-          assert 'newnana-' in sw and 'caches.open' in sw, 'Service worker missing cache logic'
-          manifest = (root / 'manifest.webmanifest').read_text(encoding='utf-8')
-          assert 'icon-512.png' in manifest, 'Manifest missing app icons'
-          font_files = [p for p in files if p.name == 'noto_sans_sc_vf.woff2']
-          assert any(p.name == 'noto_sans_sc_vf.woff2' for p in files), 'Missing subset Web font'
-          assert all(p.stat().st_size <= 1100 * 1024 for p in font_files), 'Web font subset grew beyond 1.1 MiB budget'
-          audio = [p for p in files if p.suffix.lower() in {'.mp3', '.wav', '.flac', '.aac', '.m4a', '.ogg'}]
-          catalog = Path('shared/src/data/AudioCatalog.kt').read_text(encoding='utf-8')
-          track_count = len(re.findall(r'^\s*Track\(', catalog, re.M))
-          assert track_count > 0, 'AudioCatalog.kt has no tracks'
-          assert audio, 'Missing built-in audio assets in Web dist (audio-v1 release bundle not fetched?)'
-          assert len(audio) == track_count, f'Bundled audio {len(audio)} files != catalog tracks {track_count}'
-          oversized = [(str(p.relative_to(root)), p.stat().st_size) for p in files if p.stat().st_size > 25 * 1024 * 1024]
-          assert not oversized, f'Cloudflare Workers 静态资源 25 MiB per-file limit: {oversized}'
-          print(f'Validated {len(files)} files, {len(audio)} bundled audio files (Workers Static Assets)')
-          PY
-          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
-          echo "Validated dist: $DIR"
+          name: newnana-web-dist
+          path: build/tasks/_webApp_buildWasmJsAppWasmJsRelease
 
       - name: Install browser smoke test dependencies
         run: |

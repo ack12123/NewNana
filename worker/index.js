@@ -5,8 +5,12 @@
 const MAX_PATH_LENGTH = 256;
 const IMMUTABLE_CACHE_SECONDS = 365 * 24 * 60 * 60;
 const CACHE_CONTROL = `public, max-age=${IMMUTABLE_CACHE_SECONDS}, immutable`;
+const NEGATIVE_CACHE_SECONDS = 300;
+const NEGATIVE_CACHE_CONTROL = `public, max-age=${NEGATIVE_CACHE_SECONDS}`;
+const UPSTREAM_TIMEOUT_MS = 8000;
 const FALLBACK_PATH = /^[A-Za-z0-9][A-Za-z0-9/_.-]*\.woff2$/;
 const FALLBACK_PREFIX = "/font-fallback/";
+const UPSTREAM_RESPONSE_HEADERS = ["Content-Length", "ETag", "Last-Modified"];
 
 function isValidFallbackPath(path) {
     return (
@@ -19,15 +23,68 @@ function isValidFallbackPath(path) {
     );
 }
 
+function withBodyForMethod(response, method) {
+    if (method !== "HEAD") return response;
+    if (response.body) {
+        response.body.cancel().catch(() => {});
+    }
+    return new Response(null, {
+        status: response.status,
+        statusText: response.statusText,
+        headers: response.headers,
+    });
+}
+
+function notFoundResponse() {
+    return new Response("Not Found", {
+        status: 404,
+        headers: {
+            "Content-Type": "text/plain; charset=utf-8",
+            "Cache-Control": NEGATIVE_CACHE_CONTROL,
+        },
+    });
+}
+
+function badGatewayResponse() {
+    return new Response("Bad Gateway", {
+        status: 502,
+        headers: {
+            "Content-Type": "text/plain; charset=utf-8",
+            "Cache-Control": "no-store",
+        },
+    });
+}
+
+function cacheResponse(ctx, cache, cacheKey, response) {
+    try {
+        ctx.waitUntil(cache.put(cacheKey, response.clone()).catch(() => {}));
+    } catch (_) {
+        // 边缘缓存不可用时仍返回字体响应。
+    }
+}
+
+function buildFontHeaders(upstream) {
+    const headers = new Headers({
+        "Content-Type": "font/woff2",
+        "Cache-Control": CACHE_CONTROL,
+    });
+    for (const name of UPSTREAM_RESPONSE_HEADERS) {
+        const value = upstream.headers.get(name);
+        if (value) headers.set(name, value);
+    }
+    return headers;
+}
+
 async function handleFontFallback(request, path, ctx) {
-    if (request.method !== "GET") {
+    const method = request.method;
+    if (method !== "GET" && method !== "HEAD") {
         return new Response("Method Not Allowed", {
             status: 405,
-            headers: { Allow: "GET" },
+            headers: { Allow: "GET, HEAD" },
         });
     }
     if (!isValidFallbackPath(path)) {
-        return new Response("Not Found", { status: 404 });
+        return withBodyForMethod(notFoundResponse(), method);
     }
 
     const upstreamUrl = `https://fonts.gstatic.com/s/${path}`;
@@ -36,7 +93,7 @@ async function handleFontFallback(request, path, ctx) {
 
     try {
         const cached = await cache.match(cacheKey);
-        if (cached) return cached;
+        if (cached) return withBodyForMethod(cached, method);
     } catch (_) {
         // 本地 wrangler dev 等环境可能没有 Cache API，跳过缓存直接回源。
     }
@@ -45,26 +102,24 @@ async function handleFontFallback(request, path, ctx) {
     try {
         upstream = await fetch(upstreamUrl, {
             cf: { cacheEverything: true, cacheTtl: IMMUTABLE_CACHE_SECONDS },
+            signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
         });
     } catch (_) {
-        return new Response("Bad Gateway", { status: 502 });
+        return withBodyForMethod(badGatewayResponse(), method);
+    }
+    if (upstream.status === 404 || upstream.status === 410) {
+        const response = notFoundResponse();
+        cacheResponse(ctx, cache, cacheKey, response);
+        return withBodyForMethod(response, method);
     }
     if (!upstream.ok) {
-        return new Response("Not Found", { status: 404 });
+        return withBodyForMethod(badGatewayResponse(), method);
     }
 
-    const headers = new Headers(upstream.headers);
-    headers.set("Content-Type", "font/woff2");
-    headers.set("Cache-Control", CACHE_CONTROL);
-    headers.delete("Set-Cookie");
+    const headers = buildFontHeaders(upstream);
     const response = new Response(upstream.body, { status: 200, headers });
-
-    try {
-        ctx.waitUntil(cache.put(cacheKey, response.clone()).catch(() => {}));
-    } catch (_) {
-        // 边缘缓存不可用时仍返回字体响应。
-    }
-    return response;
+    cacheResponse(ctx, cache, cacheKey, response);
+    return withBodyForMethod(response, method);
 }
 
 export default {

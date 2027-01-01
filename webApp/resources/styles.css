@@ -5,7 +5,7 @@
     font-weight: 100 900;
     font-display: swap;
 }
-/* 启动页字体优先使用 MIUI / HyperOS 默认字体 MiSans（由 index.html 引入小米官方 CSS），Noto Sans SC 仅作回退。 */
+/* 启动页直接使用随包 Noto Sans SC；MiSans 由 Kotlin 在应用启动后按需加载。 */
 :root {
     --miuix-primary: #3482FF;
     --miuix-on-primary: #fff;

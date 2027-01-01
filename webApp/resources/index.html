@@ -16,7 +16,8 @@
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%233482FF'/%3E%3Cg stroke='%23fff' stroke-width='32' stroke-linecap='round' fill='none'%3E%3Cpath d='M210 180l142-40M210 180v168M352 140v168'/%3E%3C/g%3E%3Ccircle cx='178' cy='352' r='40' fill='%23fff'/%3E%3Ccircle cx='320' cy='312' r='40' fill='%23fff'/%3E%3C/svg%3E">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
-    <link rel="stylesheet" href="https://i02.appmifile.com/i18n/fonts/MiSans/vf/index.css">
+    <!-- 启动页使用随包 Noto，避免远程 MiSans CSS 阻塞首屏；MiSans 仍由应用按需加载。 -->
+    <link rel="preconnect" href="https://i02.appmifile.com" crossorigin>
     <link type="text/css" rel="stylesheet" href="styles.css">
 </head>
 <body>

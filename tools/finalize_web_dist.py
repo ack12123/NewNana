@@ -6,7 +6,8 @@ Run after `./kotlin build -m webApp -v release` (or debug):
 
 The script is intentionally standard-library-only and deterministic:
 - moves the large entry assets into /assets/ with content hashes and rewrites imports;
-- injects WebAssembly/module preload links into index.html;
+- injects module preload links into index.html; Wasm is fetched by the Kotlin/Skiko loaders
+  (WebKit does not reuse `as="fetch"` preloads, so preloading them would double the download);
 - copies _headers, manifest, icons, LICENSE/NOTICE/THIRD_PARTY_NOTICES.md and licenses/
   into the dist so every static deployment carries the notices;
 - writes the service worker precache list (hashed assets + Web font, never remote audio).
@@ -216,8 +217,6 @@ def finalize_index(root: Path, mapping: dict[str, str]) -> None:
     block = "\n".join(
         [
             PRELOAD_START,
-            f'    <link rel="preload" href="{mapping["webApp.wasm"]}" as="fetch" crossorigin fetchpriority="high">',
-            f'    <link rel="preload" href="{mapping["skiko.wasm"]}" as="fetch" crossorigin fetchpriority="high">',
             f'    <link rel="modulepreload" href="{mapping["webApp.mjs"]}" crossorigin>',
             f'    <link rel="modulepreload" href="{mapping["skiko.mjs"]}" crossorigin>',
             f'    <link rel="modulepreload" href="{mapping["webApp.import-object.mjs"]}" crossorigin>',

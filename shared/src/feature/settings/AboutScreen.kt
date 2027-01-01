@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -137,6 +138,8 @@ fun AboutScreen(
     Box(modifier.fillMaxSize().background(colors.surface)) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val padLayout = maxWidth >= AppLayoutSpec.RailBreakpoint
+            // 顶栏背景铺满整页，只收缩前景内容，避免大屏上滑时两侧留出未被顶栏模糊/遮罩覆盖的缺口。
+            val topBarGutter = ((maxWidth - ContentMaxWidth) / 2).coerceAtLeast(0.dp)
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
                 containerColor = Color.Transparent,
@@ -144,7 +147,8 @@ fun AboutScreen(
                 topBar = {
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                         GlassTopAppBar(
-                            modifier = Modifier.widthIn(max = ContentMaxWidth).fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth(),
+                            contentModifier = Modifier.padding(horizontal = topBarGutter),
                             title = "关于",
                             expandable = false,
                             progressiveBlur = blurEnabled && glass.enableProgressiveBlur,

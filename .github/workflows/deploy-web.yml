@@ -4,7 +4,8 @@ name: Deploy Web (Cloudflare Workers)
 # 再由 Cloudflare Workers（Static Assets + /font-fallback/ 字体代理）对外提供站点。注意：Cloudflare 只“托管/分发”，不负责编译。
 
 on:
-  # 开源初期不随 push 自动部署：先在仓库 Secrets 配置 Cloudflare 凭据，验证后可改回 push 触发。
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:

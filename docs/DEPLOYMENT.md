@@ -84,7 +84,7 @@ Web 兼容与缓存约定：
 
 ## 发布 Web 到 Cloudflare Workers
 
-`.github/workflows/deploy-web.yml` 通过 `workflow_dispatch` 手动触发执行：
+`.github/workflows/deploy-web.yml` 在推送 `main` 或 `workflow_dispatch` 手动触发时执行：
 
 1. 从 GitHub Release `audio-v1` 下载 `newnana-audio.zip` 并解压到 `shared/composeResources/files/audio/`（Git 仓库不存音频）；
 2. 安装 JDK 25，缓存 Kotlin Toolchain 依赖；
@@ -94,7 +94,7 @@ Web 兼容与缓存约定：
 6. 本地起 `serve_web.py`，用 Playwright 对最终 dist 跑 Chromium + WebKit 浏览器烟雾测试；
 7. 通过 `wrangler-action` 执行 `wrangler deploy`，把 `wrangler.toml` 里的 Worker 脚本 `worker/index.js`（`/font-fallback/` 字体代理）和 `[assets]` 静态站点（含音频）一起部署为 Worker `newnana-web`。
 
-需要在仓库 Secrets 配置 `CLOUDFLARE_API_TOKEN` 和 `CLOUDFLARE_ACCOUNT_ID`。Worker `newnana-web` 已绑定自定义域名 `na.labr.cc.cd`（`wrangler.toml` 中 `routes` 声明 `custom_domain = true` 并设置 `workers_dev = false`，`*.workers.dev` 已关闭）；配置好 Secrets 并验证后，可自行把触发方式改回推送到 `main` 自动部署。
+需要在仓库 Secrets 配置 `CLOUDFLARE_API_TOKEN` 和 `CLOUDFLARE_ACCOUNT_ID`。Worker `newnana-web` 已绑定自定义域名 `na.labr.cc.cd`（`wrangler.toml` 中 `routes` 声明 `custom_domain = true` 并设置 `workers_dev = false`，`*.workers.dev` 已关闭）；配置好 Secrets 后推送 `main` 会自动部署。
 本地已登录 `wrangler` 时，也可在仓库根目录直接手动发布 Worker `newnana-web`（主站 <https://na.labr.cc.cd/>，首次部署无需 API Token；本地需已把 `../NewNana-audio` 复制到 `shared/composeResources/files/audio/`）：
 
 ```powershell
@@ -134,7 +134,7 @@ python tools\package_release.py --check deliverables\NewNana-release.apk
 - `.github/workflows/test.yml`：推送与 PR 时运行 `./kotlin test -m shared`，配置 JDK 25 与 Android SDK（测试宿主配置与 APK 已随仓库提供，CI 无需额外 aapt2 步骤）。
 - `.github/workflows/lint.yml`：推送与 PR 时先运行 `python3 tools/check_hygiene.py`（隐藏配置与忽略规则、工作流、密钥扫描、许可文件与字体说明、音频不随仓库分发且曲库清单有效、Kotlin 未使用 import 等），再用 ktlint 1.8.0 按 `.editorconfig` 检查 Kotlin 代码格式（排除生成的 `AudioCatalog.kt`、`PinyinData.kt` 与 Robolectric `R.kt` 桩）。音频目录在仓库外，CI 不再重跑 `gen_catalog.py`，本地增删音频后需自行运行并提交 `AudioCatalog.kt`。
 - `.github/workflows/deploy-pages.yml`：推送 `main` 或手动触发时下载 `audio-v1` 音频包、构建 Web Release、finalize 并发布到 GitHub Pages（<https://ack12123.github.io/NewNana/>，无需额外密钥）；GitHub Pages 不提供 Worker 的 `/font-fallback/` 字体回退代理，Web 端在该域名下直接使用随包 Noto Sans SC 子集（跳过 MiSans CDN），其余功能一致。
-- `.github/workflows/deploy-web.yml`：`workflow_dispatch` 手动触发时下载 `audio-v1` 音频包、构建、finalize（含复制许可文件）、校验（含音频数量与曲库一致）、跑 Chromium + WebKit 烟雾（含字体延迟/失败启动状态）并部署 Web。
+- `.github/workflows/deploy-web.yml`：推送 `main` 或手动触发时下载 `audio-v1` 音频包、构建、finalize（含复制许可文件）、校验（含音频数量与曲库一致）、跑 Chromium + WebKit 烟雾（含字体延迟/失败启动状态）并部署 Web。
 - 本地发布前推荐直接运行 `python tools/verify_all.py`，等价于手动执行上述仓库卫生检查、shared 测试、Web Release 构建与后处理、浏览器烟雾和 Android Debug 构建。
 - 安全与供应链：所有 GitHub Actions 在 workflow 中按 commit SHA 固定（附带 `# vN` 注释，`.github/dependabot.yml` 每周检查 `github-actions` 更新）；漏洞报告与支持范围见 [SECURITY.md](<../SECURITY.md>)。
 

@@ -18,9 +18,15 @@ internal object UiSpacing {
     val Page = 28.dp
 }
 
-/** 共享圆角刻度；卡片圆角不超过 Miuix 建议的 16dp。 */
+/**
+ * 共享圆角刻度：遵循同心圆角规律（R_outer = R_inner + inset），
+ * 让卡片、悬浮玻璃面板与内部按钮/封面保持等宽视觉间距。
+ */
 internal object UiRadius {
-    val Small = 12.dp
+    val Small = 10.dp
+    val Tile = 12.dp
     val Medium = 14.dp
     val Large = 16.dp
+    val Card = 20.dp
+    val Popup = 24.dp
 }

@@ -53,8 +53,6 @@ internal fun PlayerPopupPanel(
     activeTrack: Track?,
     activeTitle: String,
     activeSource: String,
-    cachedPositionMs: Long,
-    cachedDurationMs: Long,
     hasContent: Boolean,
     panelWidth: Dp,
     panelHeight: Dp,
@@ -239,8 +237,6 @@ internal fun PlayerPopupPanel(
                 contentWidth = m.contentWidth,
                 touchHeight = m.touchHeight,
                 p = p,
-                cachedPositionMs = cachedPositionMs,
-                cachedDurationMs = cachedDurationMs,
             )
 
             PlayerPopupSubtitle(

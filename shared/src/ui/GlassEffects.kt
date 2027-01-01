@@ -21,9 +21,9 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 /** 模糊强度档位：轻柔 / 标准 / 强烈 / 极致。 */
 val BlurStrengthLabels = listOf("轻柔", "标准", "强烈", "极致")
 
-/** 玻璃不透明度档位：清透 / 均衡 / 标准。 */
-val GlassAlphaLabels = listOf("清透 70%", "均衡 85%", "标准 100%")
-val GlassAlphaValues = listOf(70, 85, 100)
+/** 玻璃不透明度档位：清透 / 通透 / 均衡 / 标准。 */
+val GlassAlphaLabels = listOf("清透 70%", "通透 75%", "均衡 85%", "标准 100%")
+val GlassAlphaValues = listOf(70, 75, 85, 100)
 
 private val blurFactors = listOf(0.50f, 1.00f, 1.35f, 1.80f)
 private val MinBlurRadius = 4.dp

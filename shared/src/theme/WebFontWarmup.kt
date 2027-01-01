@@ -14,7 +14,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
-private const val WARMUP_DELAY_MS = 2500L
+private const val WARMUP_DELAY_MS = 4000L
 private const val EMOJI_FALLBACK_WARMUP =
     "😀😁😂🤣😊😍😘😎🤔😭😡👍👎👏🙏❤️💔🔥✨🎉🎵🎶🌹🐶🐱🍎☀️🌙⭐✅❌"
 

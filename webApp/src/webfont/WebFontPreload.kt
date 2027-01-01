@@ -39,11 +39,14 @@ class MiSansWebFontManager(
     private val downloadedUrls = mutableSetOf<String>()
     private val inFlightUrls = mutableSetOf<String>()
     private val failedUrls = mutableSetOf<String>()
-    private val semaphore = Semaphore(permits = 4)
+    private val semaphore = Semaphore(permits = 12)
     private var inFlightRequests = 0
 
-    /** 拉取官方 CSS 与基础拉丁子集，成功返回可直接挂到 TextStyles 的 MiSans 字体族。 */
-    suspend fun loadBaseFamily(): FontFamily? {
+    /**
+     * 拉取官方 CSS 与基础拉丁子集；若传入 [initialText]，在解析完 CSS 后立刻并行发起首屏中文分片，
+     * 与基础子集共享同一条 HTTP/2 连接，省去等首帧排版后再串行排队的时间。
+     */
+    suspend fun loadBaseFamily(initialText: String = ""): FontFamily? {
         val css = fetchTextOrNull(cssUrl) ?: return null
         val parsed = parseCssFontFaces(css, baseUrl = cssUrl)
         decls = parsed
@@ -51,6 +54,7 @@ class MiSansWebFontManager(
             parsed.firstOrNull { it.covers('A'.code) }
                 ?: parsed.firstOrNull { it.covers('0'.code) }
                 ?: return null
+        if (initialText.isNotEmpty()) prefetchText(initialText)
         val bytes = fetchBytesOrNull(baseDecl.url) ?: return null
         downloadedUrls.add(baseDecl.url)
         val family = createVariableFontFamily(baseDecl.url, bytes, baseDecl.style) ?: return null
@@ -116,26 +120,51 @@ class MiSansWebFontManager(
         }
     }
 
+    val hasFailedShards: Boolean
+        get() = failedUrls.isNotEmpty()
+
+    /** 首屏空闲后低优先级预热常用界面字符对应的 MiSans 分片，避免切换页面时字体先落回默认再跳变。 */
+    fun prefetchText(text: String) {
+        if (decls == null || text.isEmpty()) return
+        val codepoints = HashSet<Int>(text.length)
+        var i = 0
+        while (i < text.length) {
+            val ch = text[i]
+            val cp =
+                if (ch.isHighSurrogate() && i + 1 < text.length && text[i + 1].isLowSurrogate()) {
+                    val hi = ch.code - 0xD800
+                    val lo = text[++i].code - 0xDC00
+                    0x10000 + (hi shl 10) + lo
+                } else {
+                    ch.code
+                }
+            if (cp > 0x7F) codepoints.add(cp)
+            i++
+        }
+        if (codepoints.isNotEmpty()) handleUnresolved(codepoints)
+    }
+
     /**
      * 等首屏字符触发的按需子集全部下载/安装完成（带静默窗口，避免刚装完一批又触发下一批时提前放行）。
-     * 只用于启动阶段隐藏 HTML 启动页前的等待，超时后照常放行，不阻塞应用可用。
+     * 返回 `true` 表示全部完成且无失败分片；超时或出现失败分片时返回 `false`，由入口决定是否切回随包 Noto。
      */
     suspend fun awaitSettled(
-        quietMillis: Long = 220L,
-        timeoutMillis: Long = 5000L,
-    ) {
+        quietMillis: Long = 160L,
+        timeoutMillis: Long = 7000L,
+    ): Boolean {
         val started = TimeSource.Monotonic.markNow()
         var quietMark: TimeSource.Monotonic.ValueTimeMark? = null
         while (true) {
+            if (failedUrls.isNotEmpty()) return false
             val hasWork = inFlightRequests > 0 || pendingCodepoints.isNotEmpty()
             if (hasWork) {
                 quietMark = null
             } else if (quietMark == null) {
                 quietMark = TimeSource.Monotonic.markNow()
             } else if (quietMark.elapsedNow().inWholeMilliseconds >= quietMillis) {
-                return
+                return true
             }
-            if (started.elapsedNow().inWholeMilliseconds >= timeoutMillis) return
+            if (started.elapsedNow().inWholeMilliseconds >= timeoutMillis) return false
             delay(20)
         }
     }
@@ -169,17 +198,13 @@ fun installMiSansWebFonts(
     return manager
 }
 
-private val miSansFullWeights =
+// 仅注册 Miuix 与本应用实际使用的 4 档字重，避免为每个分片额外创建 5 份无用 Skia Typeface。
+private val miSansActiveWeights =
     listOf(
-        FontWeight.W400 to 330, // MiSans Regular (default regular weight)
+        FontWeight.W400 to 330, // MiSans Regular
         FontWeight.W500 to 430, // MiSans Medium
         FontWeight.W600 to 570, // MiSans Semibold
         FontWeight.W700 to 660, // MiSans Bold
-        FontWeight.W800 to 700, // MiSans Heavy
-        FontWeight.W900 to 700, // MiSans Heavy
-        FontWeight.W300 to 250, // MiSans Light
-        FontWeight.W200 to 200, // MiSans ExtraLight
-        FontWeight.W100 to 150, // MiSans Thin
     )
 
 private fun createVariableFontFamily(
@@ -189,7 +214,7 @@ private fun createVariableFontFamily(
 ): FontFamily? =
     runCatching {
         val fonts =
-            miSansFullWeights.map { (fw, wght) ->
+            miSansActiveWeights.map { (fw, wght) ->
                 Font(
                     identity = "$url-$wght",
                     getData = { bytes },

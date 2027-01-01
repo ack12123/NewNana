@@ -16,7 +16,7 @@
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%233482FF'/%3E%3Cg stroke='%23fff' stroke-width='32' stroke-linecap='round' fill='none'%3E%3Cpath d='M210 180l142-40M210 180v168M352 140v168'/%3E%3C/g%3E%3Ccircle cx='178' cy='352' r='40' fill='%23fff'/%3E%3Ccircle cx='320' cy='312' r='40' fill='%23fff'/%3E%3C/svg%3E">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
-    <!-- 启动页使用随包 Noto；MiSans CDN 仅在非 GitHub Pages 域名按需预连接并加载。 -->
+    <!-- 启动页使用系统字重，应用正文优先按需加载 MiSans 官方分片，失败时回退随包 Noto Sans SC。 -->
     <link type="text/css" rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -108,6 +108,14 @@
 
             // 由 Kotlin 在 Web 字体加载完成并渲染出第一帧后显式通知，避免先露出缺字方块。
             window.newnanaAppReady = function () {
+                // WebKit 旧版本不识别 scrollbar-width。只隐藏语义镜像的原生滚动条，保留读屏滚动。
+                const root = document.querySelector('compose-component div')?.shadowRoot;
+                if (root && !root.querySelector('#semantics-scrollbars')) {
+                    const style = document.createElement('style');
+                    style.id = 'semantics-scrollbars';
+                    style.textContent = 'div[aria-orientation]::-webkit-scrollbar, div[style*="scrollbar-width"]::-webkit-scrollbar { display: none; }';
+                    root.appendChild(style);
+                }
                 appReady = true;
                 document.body.classList.add('app-ready');
                 startup.classList.remove('is-error');
@@ -146,12 +154,12 @@
                 showStartupFailure('当前浏览器不支持 WebAssembly。' + browserHint);
             }
 
-            // GitHub Pages 直接使用随包 Noto，不需要提前建立 MiSans CDN TLS 连接。
+            // 非 GitHub Pages 站点主字体走小米官方 MiSans CDN，提前完成 DNS/TLS 握手，缩短弱网首屏字体耗时。
             if (!location.hostname.toLowerCase().endsWith('.github.io')) {
                 const preconnect = document.createElement('link');
                 preconnect.rel = 'preconnect';
                 preconnect.href = 'https://i02.appmifile.com';
-                preconnect.crossOrigin = '';
+                preconnect.crossOrigin = 'anonymous';
                 document.head.appendChild(preconnect);
             }
 

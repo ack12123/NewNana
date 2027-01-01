@@ -16,7 +16,7 @@ dependencies:
   - $libs.androidx.navigationevent.compose
   - $compose.animation
   - $libs.kotlinx.serialization.json
-  # Miuix 0.9.5-rc07（Compose Multiplatform 组件库，KAR 产物）
+  # Miuix 0.9.5-rc08（Compose Multiplatform 组件库，KAR 产物）
   - $libs.miuix.ui
   - $libs.miuix.preference
   - $libs.miuix.icons.symbol

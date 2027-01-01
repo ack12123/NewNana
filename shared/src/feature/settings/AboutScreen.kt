@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.overscroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -44,14 +43,13 @@ import com.tutupai.newnana.settings.LocalAppSettings
 import com.tutupai.newnana.ui.AppLayoutSpec
 import com.tutupai.newnana.ui.LocalBottomOverlayInset
 import com.tutupai.newnana.ui.PlayerDockSpec
-import com.tutupai.newnana.ui.WheelOverscrollState
 import com.tutupai.newnana.ui.handCursor
 import com.tutupai.newnana.ui.mouseDragScroll
 import com.tutupai.newnana.ui.rememberGlassMaterial
 import com.tutupai.newnana.ui.rememberGlassStroke
 import com.tutupai.newnana.ui.rememberGlassStyle
 import com.tutupai.newnana.ui.rememberStableScrollBarAdapter
-import com.tutupai.newnana.ui.wheelOverscroll
+import com.tutupai.newnana.ui.wheelEdgeBounce
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -103,10 +101,6 @@ fun AboutScreen(
     val scope = rememberCoroutineScope()
     val dragDispatcher = remember { NestedScrollDispatcher() }
     val passThroughConnection = remember { object : NestedScrollConnection {} }
-    val wheelOverscroll =
-        remember(listState, dragDispatcher, scope) {
-            WheelOverscrollState(listState, dragDispatcher, scope)
-        }
 
     val contentScrolled by remember(listState) {
         derivedStateOf { listState.canScrollBackward }
@@ -195,12 +189,11 @@ fun AboutScreen(
                                         Modifier
                                             .fillMaxSize()
                                             .scrollEndHaptic()
+                                            .wheelEdgeBounce(listState, scrollBehavior)
                                             .mouseDragScroll(listState, dragDispatcher, scope)
-                                            .overscroll(wheelOverscroll.effect)
                                             .overScrollVertical(onOffsetChanged = { scrollBehavior.state.overscrollOffset = it })
                                             .nestedScroll(scrollBehavior.nestedScrollConnection)
-                                            .nestedScroll(passThroughConnection, dragDispatcher)
-                                            .wheelOverscroll(wheelOverscroll),
+                                            .nestedScroll(passThroughConnection, dragDispatcher),
                                     overscrollEffect = null,
                                     contentPadding = PaddingValues(bottom = listBottomPadding),
                                 ) {

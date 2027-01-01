@@ -84,7 +84,7 @@ class GlassSettings internal constructor(
         const val DEFAULT_BLUR_STRENGTH_INDEX = 1
         const val MIN_GLASS_ALPHA_PERCENT = 70
         const val MAX_GLASS_ALPHA_PERCENT = 100
-        const val DEFAULT_GLASS_ALPHA_PERCENT = 100
+        const val DEFAULT_GLASS_ALPHA_PERCENT = 75
         const val KEY_BLUR = "enable_blur"
         const val KEY_PROGRESSIVE_BLUR = "enable_progressive_blur"
         const val KEY_FLOATING_BAR = "enable_floating_bar"

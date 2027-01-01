@@ -15,7 +15,7 @@ internal val ThirdPartyComponents =
     listOf(
         ThirdPartyComponent(
             name = "Miuix",
-            version = "0.9.5-rc07",
+            version = "0.9.5-rc08",
             usage = "界面组件、偏好设置、液态玻璃、符号图标与导航转场",
             license = LicenseKind.APACHE_2,
             copyright = "Copyright compose-miuix-ui contributors",

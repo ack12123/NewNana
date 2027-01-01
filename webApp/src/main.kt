@@ -24,8 +24,24 @@ import com.tutupai.newnana.util.AppLogTag
 import com.tutupai.newnana.webfont.MISANS_CSS_URL
 import com.tutupai.newnana.webfont.fetchBytesOrNull
 import com.tutupai.newnana.webfont.installMiSansWebFonts
+import com.tutupai.newnana.webfont.isConstrainedNetwork
 import kotlinx.browser.window
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+
+/** 首屏可见文字：解析完 MiSans CSS 后立即并行拉取对应分片，消除等首帧挂载后的串行瀑布等待。 */
+private const val FIRST_SCREEN_PREFETCH_TEXT =
+    "首页设置随机听一句人物娜娜开心姐三梦快手抖音主页直播间带刺玫瑰徐老太太钱于姐"
+
+/** 覆盖设置、主题、关于、致谢、许可、搜索与播放器等常用二级界面字形，首屏就绪后后台预热避免切页跳字。 */
+private const val CORE_UI_PREFETCH_TEXT =
+    "设置外观主题颜色模式浅色深色跟随系统取色莫奈配色风格色彩规格平滑圆角连续曲率" +
+        "液态玻璃背景模糊渐进强度轻柔标准强烈极致不透明度清透通透均衡描边悬浮播放条" +
+        "搜索音频模糊匹配拼音全拼首字母跳字未找到结果建议清空输入导入本地暂不支持安卓" +
+        "关于版本开源许可第三方组件致谢源码仓库字体项目链接协议版权声明隐私说明返回" +
+        "展开收起播放暂停停止正在加载内置离线可播全部曲库娜娜开心姐三梦带刺玫瑰徐老太太钱于姐"
+
+private const val PREWARM_IDLE_DELAY_MS = 350L
 
 @OptIn(ExperimentalComposeUiApi::class)
 fun main() {
@@ -33,9 +49,8 @@ fun main() {
         "Web 入口启动 channel=${AppLog.channelLabel} platform=${AppLog.platformName} " +
             "host=${window.location.host} path=${window.location.pathname}"
     }
-    // 字体使用 Xiaomi HyperOS 默认字体 MiSans：按 Miuix 官方示例从小米官方 CSS 按需加载子集，
-    // 不修改、不本地子集化 MiSans 字体文件；官方 CDN 不可用时回退到随包的 Noto Sans SC 子集。
-    // GitHub Pages（*.github.io）没有字体回退代理，直接使用随包 Noto 子集以避免缺字。
+    // 字体默认使用 Xiaomi HyperOS 官方 MiSans 可变字体（按需加载官方 CSS 分片，不修改或本地子集化）；
+    // 官方 CDN 不可用或弱网超时时再按需回退到随包 Noto Sans SC 子集，正常访问不提前浪费 1 MiB 带宽。
     ComposeViewport(
         configure = {
             isA11YEnabled = true
@@ -47,13 +62,14 @@ fun main() {
         val scope = rememberCoroutineScope()
         val useBundledFont = remember { preferBundledWebFont(window.location.hostname) }
         val miSansManager =
-            remember(fontFamilyResolver) {
+            remember(fontFamilyResolver, useBundledFont) {
                 if (useBundledFont) null else installMiSansWebFonts(MISANS_CSS_URL, fontFamilyResolver, scope)
             }
         DisposableEffect(miSansManager) {
             onDispose { miSansManager?.close() }
         }
         var webFontFamily by remember { mutableStateOf<FontFamily?>(null) }
+        var fontSourceIsMiSans by remember { mutableStateOf(false) }
         var fontLoadFailed by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) {
             val miSans =
@@ -61,7 +77,7 @@ fun main() {
                     null
                 } else {
                     try {
-                        miSansManager.loadBaseFamily()
+                        miSansManager.loadBaseFamily(initialText = FIRST_SCREEN_PREFETCH_TEXT)
                     } catch (error: CancellationException) {
                         throw error
                     } catch (error: Throwable) {
@@ -70,11 +86,13 @@ fun main() {
                     }
                 }
             if (miSans != null) {
-                AppLog.i(AppLogTag.APP) { "Web 字体加载完成（MiSans 按需子集）" }
+                AppLog.i(AppLogTag.APP) { "Web 字体基础子集就绪（MiSans），等待首屏中文分片" }
+                fontSourceIsMiSans = true
                 webFontFamily = miSans
             } else {
                 if (miSansManager != null) {
                     AppLog.w("App", "MiSans Web 字体不可用，回退 Noto Sans SC 子集", null)
+                    miSansManager.close()
                 }
                 val fallback = loadWebFontFamily()
                 if (fallback == null) {
@@ -83,6 +101,7 @@ fun main() {
                 } else {
                     val source = if (miSansManager == null) "随包 Noto Sans SC 子集" else "Noto Sans SC 回退子集"
                     AppLog.i(AppLogTag.APP) { "Web 字体加载完成（$source）" }
+                    fontSourceIsMiSans = false
                     webFontFamily = fallback
                 }
             }
@@ -94,14 +113,30 @@ fun main() {
                 newnanaNotifyFailure("字体加载失败，请检查网络后重新载入。")
             }
         } else if (family != null) {
-            LaunchedEffect(family) {
-                // 等字体渲染出第一帧；首帧可见文字会触发 MiSans 中文子集按需加载，
-                // 等这些子集安装完成后再让 HTML 启动页退场，避免首屏短时间缺字。
+            LaunchedEffect(family, fontSourceIsMiSans) {
+                // 等首帧可见文字触发的 MiSans 中文分片全部安装完成再退出启动页；
+                // 若弱网下 MiSans 分片超时或失败，按需加载随包 Noto 回退字体，避免露出缺字方块。
                 withFrameNanos { }
-                miSansManager?.awaitSettled()
+                if (fontSourceIsMiSans && miSansManager != null) {
+                    val settled = miSansManager.awaitSettled()
+                    if (!settled) {
+                        AppLog.w("App", "MiSans 分片加载超时或不全，按需回退随包 Noto Sans SC 子集", null)
+                        val fallback = loadWebFontFamily()
+                        if (fallback != null) {
+                            miSansManager.close()
+                            fontSourceIsMiSans = false
+                            webFontFamily = fallback
+                            return@LaunchedEffect
+                        }
+                    }
+                }
                 withFrameNanos { }
                 AppLog.i(AppLogTag.APP) { "首帧渲染完成，启动页退场" }
                 newnanaNotifyReady()
+                if (fontSourceIsMiSans && miSansManager != null && !isConstrainedNetwork()) {
+                    delay(PREWARM_IDLE_DELAY_MS)
+                    miSansManager.prefetchText(CORE_UI_PREFETCH_TEXT)
+                }
             }
             CompositionLocalProvider(LocalAppFontFamily provides family) {
                 App()

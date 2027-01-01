@@ -112,7 +112,7 @@ fun AppTheme(
             val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
             ApplySystemBarsAppearance(dark)
             // 按压 / 悬停 / 焦点遮罩直接沿用 MiuixTheme 提供的官方 MiuixIndication，
-            // 颜色取 onBackground，明暗透明度与按住延迟均与 0.9.5-rc07 官方实现一致。
+            // 颜色取 onBackground，明暗透明度与按住延迟均与 0.9.5-rc08 官方实现一致。
             content()
         }
     }

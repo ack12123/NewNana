@@ -17,7 +17,6 @@ internal object AppLayoutSpec {
     /** 列表最后一项与底部遮挡物之间的呼吸间距。 */
     val ContentBottomGap = 16.dp
 
-    const val OVERLAY_INSET_ANIMATION_MILLIS = 240
     const val NAVIGATION_Z_INDEX = 10f
     const val PLAYER_Z_INDEX = 20f
 }

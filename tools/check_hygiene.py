@@ -28,7 +28,7 @@ REQUIRED_TRACKED = (
 )
 FORBIDDEN_DIR_PARTS = {
     ".idea", ".vscode", ".codex", ".agents", ".claude", ".kotlin", ".gradle", ".amper", ".smoke-venv",
-    ".local-research", "deliverables", "reports", "build", "__pycache__", "KernelSU", ".workbuddy", ".history",
+    ".local-research", "deliverables", "reports", "build", "__pycache__", "KernelSU", ".workbuddy", ".workbuddy-ai", ".history",
     ".wrangler",
 }
 FORBIDDEN_BASENAMES = {".DS_Store", "Thumbs.db", "local.properties"}
@@ -39,7 +39,7 @@ FORBIDDEN_SUFFIXES = {
 ALLOWED_LOCAL_HIDDEN = {
     ".git", ".github", ".editorconfig", ".gitattributes", ".gitignore", ".idea", ".codex", ".agents",
     ".claude", ".kotlin", ".gradle", ".amper", ".smoke-venv", ".local-research", ".vscode",
-    ".workbuddy", ".history", ".wrangler",
+    ".workbuddy", ".workbuddy-ai", ".history", ".wrangler",
 }
 REQUIRED_GITIGNORE = {
     "build/", ".kotlin/", ".gradle/", "__pycache__/", "*.apk",

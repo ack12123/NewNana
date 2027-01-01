@@ -11,33 +11,27 @@ private const val MILLIS_PER_SECOND = 1000f
 
 /** 播放弹窗 mini / expanded 两端的几何校准值。 */
 private object PopupGeometry {
-    val CoverSizeMini = 44.dp
-    val CoverSizeExpanded = 104.dp
-    val CoverLeftMini = 10.dp
-    val CoverLeftExpanded = 22.dp
-    val CoverBottomMini = 10.dp
-    val CoverBottomExpanded = 116.dp
-    val CoverCornerMini = 14.dp
-    val CoverCornerExpanded = 16.dp
+    val CoverInsetMini = (PlayerDockSpec.Height - PlayerDockSpec.MiniCoverSize) / 2
+    val CoverInsetExpanded = 18.dp
     val ContentGapMini = 12.dp
-    val ContentGapExpanded = 18.dp
+    val ContentGapExpanded = 16.dp
     const val MOVE_X_START = 0.34f
     const val MOVE_X_SPAN = 0.66f
     const val SUBTITLE_START = 0.62f
     const val SUBTITLE_SPAN = 0.32f
     val RightReserveMini = 114.dp
-    val RightReserveExpanded = 20.dp
+    val RightReserveExpanded = 18.dp
     const val RIGHT_RESERVE_START = 0.36f
     const val RIGHT_RESERVE_SPAN = 0.56f
     val MinContentWidth = 40.dp
     val TitleBottomMini = 41.dp
-    val TitleBottomExpanded = 192.dp
+    val TitleBottomExpanded = 198.dp
     val TouchHeightMini = 24.dp
     val TouchHeightExpanded = 26.dp
     val ProgressBottomMini = 18.dp
-    val ProgressBottomExpanded = 148.dp
+    val ProgressBottomExpanded = 156.dp
     val SubtitleGapMini = 22.dp
-    val SubtitleGapExpanded = 31.dp
+    val SubtitleGapExpanded = 30.dp
     val ActionButtonSizeMini = 40.dp
     val ActionButtonSizeExpanded = 56.dp
     val ButtonBottomMini = 32.dp
@@ -85,11 +79,12 @@ internal fun playerPopupMetrics(
     panelHeight: Dp,
     p: Float,
 ): PlayerPopupMetrics {
-    val coverSize = lerp(PopupGeometry.CoverSizeMini, PopupGeometry.CoverSizeExpanded, p)
-    val coverLeft = lerp(PopupGeometry.CoverLeftMini, PopupGeometry.CoverLeftExpanded, p)
-    val coverBottomInset = lerp(PopupGeometry.CoverBottomMini, PopupGeometry.CoverBottomExpanded, p)
-    val coverTop = panelHeight - coverBottomInset - coverSize
-    val coverCorner = lerp(PopupGeometry.CoverCornerMini, PopupGeometry.CoverCornerExpanded, p)
+    val corner = lerp(PlayerDockSpec.Corner, PlayerDockSpec.ExpandedCorner, p)
+    val coverSize = lerp(PlayerDockSpec.MiniCoverSize, PlayerDockSpec.ExpandedCoverSize, p)
+    val coverLeft = lerp(PopupGeometry.CoverInsetMini, PopupGeometry.CoverInsetExpanded, p)
+    val coverTop = coverLeft
+    // 严格满足同心圆角公式 R_inner = R_outer - inset：收起 22-10=12dp、展开 32-18=14dp，动画全程零偏差。
+    val coverCorner = (corner - coverLeft).coerceAtLeast(0.dp)
     val contentLeft =
         coverLeft + coverSize + lerp(PopupGeometry.ContentGapMini, PopupGeometry.ContentGapExpanded, p)
 
@@ -126,7 +121,7 @@ internal fun playerPopupMetrics(
     return PlayerPopupMetrics(
         panelWidth = panelWidth,
         panelHeight = panelHeight,
-        corner = lerp(PlayerDockSpec.Corner, PlayerDockSpec.ExpandedCorner, p),
+        corner = corner,
         coverSize = coverSize,
         coverLeft = coverLeft,
         coverTop = coverTop,

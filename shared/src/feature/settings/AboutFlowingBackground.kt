@@ -23,10 +23,29 @@ import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.floor
 
+/** UI 线程级缓存，避免每次进入关于页都重复编译 SkSL 着色器。 */
+private object AboutBackgroundPainterCache {
+    private var attempted = false
+    private var cached: AboutBackgroundPainter? = null
+
+    fun getOrNull(): AboutBackgroundPainter? {
+        if (!attempted) {
+            attempted = true
+            cached = runCatching { AboutBackgroundPainter().also { it.brush } }.getOrNull()
+        }
+        return cached
+    }
+}
+
+/** 在主界面空闲时提前编译关于页着色器，让首次进入“关于”时立即可见且不卡转场。 */
+internal fun warmUpAboutBackgroundPainter() {
+    if (!isAboutFlowingBackgroundHostAllowed() || !isRuntimeShaderSupported()) return
+    AboutBackgroundPainterCache.getOrNull()
+}
+
 /**
- * 官方示例 AboutPage 的全屏 OS3 彩色流光背景：
- * 背景层持续流动并随滚动进度淡出，内容直接叠放在背景之上。
- * 绘制参数与官方 BgEffectBackground 保持一致（整屏分辨率、60fps、全尺寸绑定）。
+ * 关于页 OS3 彩色流光背景（对齐 Miuix 官方示例 `BgEffectBackground`）：
+ * 随页面首帧直接渲染，不延迟等待；着色器通过缓存复用并在滚动淡出后自动暂停循环。
  */
 @Composable
 internal fun AboutFlowingBackground(
@@ -39,12 +58,7 @@ internal fun AboutFlowingBackground(
     val shaderSupported = remember { isAboutFlowingBackgroundHostAllowed() && isRuntimeShaderSupported() }
     val painter =
         remember(shaderSupported) {
-            if (!shaderSupported) {
-                null
-            } else {
-                // 部分测试/异常环境会声明支持运行时着色器却无法创建 SkSL，降级为纯色底而不是崩溃。
-                runCatching { AboutBackgroundPainter().also { it.brush } }.getOrNull()
-            }
+            if (!shaderSupported) null else AboutBackgroundPainterCache.getOrNull()
         }
     if (painter == null) {
         Box(modifier = modifier, content = content)

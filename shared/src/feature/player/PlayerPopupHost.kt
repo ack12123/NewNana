@@ -12,7 +12,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -100,20 +99,12 @@ fun PlayerPopupHost(
     val hasContent = controller.currentTrack != null || controller.error != null
     val cachedTrack = remember { mutableStateOf<Track?>(controller.currentTrack) }
     val cachedError = remember { mutableStateOf(controller.error) }
-    val cachedPositionMs = remember { mutableLongStateOf(controller.positionMs) }
-    val cachedDurationMs = remember { mutableLongStateOf(controller.durationMs) }
-    // 组合期只读控制器状态，退场缓存写入延后到 SideEffect，避免在组合过程中反向写状态。
+    // 组合期只读曲目与错误，播放进度读取下沉到 PlayerPopupProgressRow，避免 250ms 轮询触发整块玻璃面板重组。
     val liveTrack = controller.currentTrack
     val liveError = controller.error
-    val livePositionMs = controller.positionMs
-    val liveDurationMs = controller.durationMs
     SideEffect {
         if (liveTrack != null) cachedTrack.value = liveTrack
         if (liveError != null) cachedError.value = liveError
-        if (liveTrack != null && liveDurationMs > 0L) {
-            cachedPositionMs.longValue = livePositionMs
-            cachedDurationMs.longValue = liveDurationMs
-        }
     }
 
     val visibility = remember { Animatable(if (hasContent) 1f else 0f) }
@@ -149,14 +140,20 @@ fun PlayerPopupHost(
         }
     }
 
-    val expandPanel: () -> Unit = {
-        AppLog.i(AppLogTag.PLAYER) { "请求展开播放器面板" }
-        state.expand()
-    }
-    val collapsePanel: () -> Unit = {
-        AppLog.i(AppLogTag.PLAYER) { "请求收起播放器面板" }
-        state.collapse()
-    }
+    val expandPanel: () -> Unit =
+        remember(state) {
+            {
+                AppLog.i(AppLogTag.PLAYER) { "请求展开播放器面板" }
+                state.expand()
+            }
+        }
+    val collapsePanel: () -> Unit =
+        remember(state) {
+            {
+                AppLog.i(AppLogTag.PLAYER) { "请求收起播放器面板" }
+                state.collapse()
+            }
+        }
 
     // 与 Miuix NavDisplay 共用同一套预测性返回调度：展开面板时优先 consume system back，
     // 手势过程中面板随 NavBackEvent.progress 连续收缩，松手后再落定展开或收起，
@@ -245,8 +242,6 @@ fun PlayerPopupHost(
                 activeTrack = activeTrack,
                 activeTitle = activeTitle,
                 activeSource = activeSource,
-                cachedPositionMs = cachedPositionMs.longValue,
-                cachedDurationMs = cachedDurationMs.longValue,
                 hasContent = hasContent,
                 panelWidth = panelWidth,
                 panelHeight = panelHeight,

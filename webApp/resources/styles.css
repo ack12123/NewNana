@@ -1,11 +1,4 @@
-@font-face {
-    font-family: "Noto Sans SC";
-    /* 相对 assets/ 下指纹化后的 CSS 文件解析：根路径部署与 GitHub Pages 子路径部署都能命中随包字体。 */
-    src: url("../composeResources/com.tutupai.newnana.web.resources/font/noto_sans_sc_vf.woff2") format("woff2");
-    font-weight: 100 900;
-    font-display: swap;
-}
-/* 启动页直接使用随包 Noto Sans SC；MiSans 由 Kotlin 在应用启动后按需加载。 */
+/* 启动页直接使用系统字体零耗时首绘，避免为 10 字启动文案额外下载 1 MiB 随包字体与 Wasm/MiSans 抢带宽。 */
 :root {
     --miuix-primary: #3482FF;
     --miuix-on-primary: #fff;
@@ -50,7 +43,7 @@ html, body {
     overflow: hidden;
     color-scheme: light dark;
     background: var(--miuix-surface);
-    font-family: "MiSans", "Noto Sans SC", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    font-family: "MiSans", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
     -webkit-tap-highlight-color: transparent;
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;

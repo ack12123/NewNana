@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.tutupai.newnana.data.Track
 import com.tutupai.newnana.player.PlayerController
 import com.tutupai.newnana.ui.PlayerDockSpec
+import com.tutupai.newnana.ui.UiRadius
 import com.tutupai.newnana.ui.UiSpacing
 import com.tutupai.newnana.ui.handCursor
 import com.tutupai.newnana.ui.rememberGlassMaterial
@@ -56,7 +57,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 private const val PANEL_SPRING_DAMPING = 0.85f
 private const val PANEL_SPRING_RESPONSE = 0.28f
 private val SearchResultsPanelMaxHeight = 320.dp
-private val SearchResultsPanelShape = GlassShape(PlayerDockSpec.Corner)
+private val SearchResultsPanelShape = GlassShape(PlayerDockSpec.SearchResultsCorner)
 private val SearchResultsPanelEnter =
     expandVertically(folmeSpring<IntSize>(damping = PANEL_SPRING_DAMPING, response = PANEL_SPRING_RESPONSE)) +
         fadeIn(folmeSpring<Float>(damping = PANEL_SPRING_DAMPING, response = PANEL_SPRING_RESPONSE))
@@ -153,7 +154,7 @@ private fun SearchResultsPanel(
             stroke = stroke,
             shadow = GlassShadows.Regular,
             fallbackColor = colors.surfaceContainerHigh,
-            fallbackCornerRadius = PlayerDockSpec.Corner,
+            fallbackCornerRadius = PlayerDockSpec.SearchResultsCorner,
         )
 
     AnimatedVisibility(visible = visible, enter = SearchResultsPanelEnter, exit = SearchResultsPanelExit, modifier = modifier) {
@@ -217,6 +218,8 @@ private fun SearchResultsPanel(
                                 isPlaying = isCurrent && controller.isPlaying,
                                 onClick = { onPlayResult(track) },
                                 modifier = itemModifier,
+                                // 外层面板圆角 24dp - 内边距 12dp = 12dp，保持严格同心圆角。
+                                cornerRadius = UiRadius.Tile,
                             )
                         }
                     }

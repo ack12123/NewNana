@@ -9,6 +9,6 @@ settings@android:
   android:
     compileSdk:
       apiLevel: 37
-      # Miuix 0.9.5-rc07 的 Android AAR 要求 compileSdk >= 37.2
+      # Miuix 0.9.5-rc08 的 Android AAR 要求 compileSdk >= 37.2
       minorApiLevel: 2
     targetSdk: 37

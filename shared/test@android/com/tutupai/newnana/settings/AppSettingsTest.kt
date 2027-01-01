@@ -28,6 +28,7 @@ class AppSettingsTest {
         SettingsStore.putInt("color_spec", 0)
         SettingsStore.putBoolean("enable_squircle", true)
         SettingsStore.putBoolean("enable_blur", true)
+        SettingsStore.putInt("glass_alpha", 75)
         SettingsStore.putBoolean("enable_progressive_blur", true)
         SettingsStore.putBoolean("enable_fuzzy_search", false)
         SettingsStore.putBoolean("enable_swipe_dismiss", true)
@@ -47,6 +48,7 @@ class AppSettingsTest {
         assertEquals(0, theme.colorSpecIndex)
         assertTrue(theme.enableContinuousCorners)
         assertTrue(glass.enableBlur)
+        assertEquals(75, glass.glassAlphaPercent, "首次访问默认玻璃透明值为 75%")
         assertTrue(glass.enableProgressiveBlur)
         assertTrue(behavior.enableSwipeDismiss)
     }

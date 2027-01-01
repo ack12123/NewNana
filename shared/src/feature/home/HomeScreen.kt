@@ -86,7 +86,7 @@ fun HomeScreen(
         item(key = "random-banner") {
             RandomBannerCard(
                 onClick = onRandomPlay,
-                modifier = Modifier.fillMaxWidth().padding(start = UiSpacing.Md, end = UiSpacing.Md, top = UiSpacing.Xs, bottom = UiSpacing.XsPlus),
+                modifier = Modifier.fillMaxWidth().padding(start = UiSpacing.Md, end = UiSpacing.Md, top = UiSpacing.Xs, bottom = UiSpacing.Sm),
             )
         }
         item(key = "people-title") { SmallTitle("人物") }
@@ -95,7 +95,7 @@ fun HomeScreen(
                 onOpenAudioLibrary = onOpenAudioLibrary,
                 open = open,
             )
-            Spacer(Modifier.height(UiSpacing.Md))
+            Spacer(Modifier.height(UiSpacing.XsPlus))
         }
         item(key = "live-title") { SmallTitle("直播间") }
         item(key = "live-card") { LiveCard(open = open) }

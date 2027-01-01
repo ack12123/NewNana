@@ -24,7 +24,7 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Music1
+import top.yukonga.miuix.kmp.icon.symbol.MusicNote
 import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.symbol.toImageVector
@@ -130,7 +130,7 @@ internal fun PlayerPopupCover(
     ) {
         Box(Modifier.size(coverSize), contentAlignment = Alignment.Center) {
             Icon(
-                imageVector = MiuixIcons.Symbol.Music1.toImageVector(),
+                imageVector = MiuixIcons.Symbol.MusicNote.toImageVector(),
                 contentDescription = null,
                 tint = colors.primary,
                 modifier = Modifier.size(lerp(CoverIconSizeCollapsed, CoverIconSizeExpanded, p)),

@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.overscroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -85,15 +84,9 @@ internal fun GlassPageScaffold(
     val bottomInset = LocalBottomOverlayInset.current
     val scope = rememberCoroutineScope()
 
-    // 按压/拖拽与短列表越界统一交给官方 overScrollVertical，并关闭默认 overscrollEffect 避免双层位移。
-    // 滚轮/触控板没有松手信号，官方 overScrollVertical 也不接收滚轮：边界越界交给同包 WheelOverscroll，
-    // 复用它同款的官方 MiuixOverscrollEffect 做阻尼拉伸，静默后由官方弹簧收回。
+    // 按压/拖拽与短列表越界交给官方 overScrollVertical；滚轮/触控板保留 Compose 原生滚动与顶栏联动。
     val dragDispatcher = remember { NestedScrollDispatcher() }
     val passThroughConnection = remember { object : NestedScrollConnection {} }
-    val wheelOverscroll =
-        remember(listState, dragDispatcher, scope) {
-            WheelOverscrollState(listState, dragDispatcher, scope)
-        }
     // 标题折叠与渐进模糊以官方 scrollBehavior 状态为准。
     val contentScrolled by remember(listState, scrollBehavior) {
         derivedStateOf {
@@ -149,12 +142,11 @@ internal fun GlassPageScaffold(
                                 .fillMaxSize()
                                 .graphicsLayer { alpha = contentAlpha }
                                 .scrollEndHaptic()
+                                .wheelEdgeBounce(listState, scrollBehavior)
                                 .mouseDragScroll(listState, dragDispatcher, scope)
-                                .overscroll(wheelOverscroll.effect)
                                 .overScrollVertical(onOffsetChanged = { scrollBehavior.state.overscrollOffset = it })
                                 .nestedScroll(scrollBehavior.nestedScrollConnection)
-                                .nestedScroll(passThroughConnection, dragDispatcher)
-                                .wheelOverscroll(wheelOverscroll),
+                                .nestedScroll(passThroughConnection, dragDispatcher),
                         overscrollEffect = null,
                         contentPadding =
                             PaddingValues(

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
+import com.tutupai.newnana.ui.UiRadius
 import com.tutupai.newnana.ui.UiSpacing
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -25,7 +26,7 @@ internal fun PlatformEntryButton(
     Button(
         onClick = onClick,
         modifier = modifier,
-        cornerRadius = ButtonDefaults.CornerRadius,
+        cornerRadius = UiRadius.Small,
         minHeight = ButtonDefaults.MinHeight,
         // ButtonDefaults.buttonColors() 默认即 secondaryVariant / onSecondaryVariant 配对。
         colors = ButtonDefaults.buttonColors(),

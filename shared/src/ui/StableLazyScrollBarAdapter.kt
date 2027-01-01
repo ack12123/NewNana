@@ -77,6 +77,8 @@ internal class StableLazyScrollBarAdapter(
     private val heights = HashMap<Int, Int>()
     private var heightSum = 0L
     private var recordedTotal = -1
+    private var recordedWidth = -1
+    private var lastLayout: LazyListLayoutInfo? = null
     private var spacing = 0
 
     override val contentSize: Double
@@ -110,9 +112,13 @@ internal class StableLazyScrollBarAdapter(
                     averageHeight = averageHeight(),
                     spacing = spacing,
                 )
-            val offset = prefix + listState.firstVisibleItemScrollOffset
+            val offset = prefix + (if (firstIndex > 0) spacing else 0) + listState.firstVisibleItemScrollOffset
             val max = (contentSize - viewportSize).coerceAtLeast(0.0)
-            return offset.coerceIn(0.0, max)
+            return when {
+                !listState.canScrollBackward -> 0.0
+                !listState.canScrollForward -> max
+                else -> offset.coerceIn(0.0, max)
+            }
         }
 
     override suspend fun scrollTo(scrollOffset: Double) {
@@ -122,6 +128,8 @@ internal class StableLazyScrollBarAdapter(
         val max = (contentSize - viewportSize).coerceAtLeast(0.0)
         if (max <= 0.0) return
         val target = scrollOffset.coerceIn(0.0, max)
+        if (target == 0.0 && listState.canScrollBackward) return listState.scrollToItem(0)
+        if (target == max && listState.canScrollForward) return listState.scrollToItem(total - 1, info.viewportSize.height)
         val delta = target - this.scrollOffset
         if (abs(delta) <= 0.5) return
         if (abs(delta) <= viewportSize) {
@@ -142,18 +150,22 @@ internal class StableLazyScrollBarAdapter(
     /** 读取当前布局并记录新出现的可见项真实高度；列表项数变化时重置缓存。 */
     private fun observe(): LazyListLayoutInfo {
         val info = listState.layoutInfo
+        if (info === lastLayout) return info
+        lastLayout = info
         val total = info.totalItemsCount
-        if (total != recordedTotal) {
+        val width = info.viewportSize.width
+        if (total != recordedTotal || width != recordedWidth) {
             heights.clear()
             heightSum = 0L
             recordedTotal = total
+            recordedWidth = width
         }
         spacing = info.mainAxisItemSpacing
         info.visibleItemsInfo.forEach { item ->
             val index = item.index
-            if (index in 0 until total && item.size > 0 && heights[index] == null) {
-                heights[index] = item.size
-                heightSum += item.size
+            if (index in 0 until total && item.size > 0 && heights[index] != item.size) {
+                val previous = heights.put(index, item.size) ?: 0
+                heightSum += item.size - previous
             }
         }
         return info

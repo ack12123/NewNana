@@ -66,8 +66,6 @@ class PlayerPopupScrollUiTest {
                             activeTrack = controller.currentTrack,
                             activeTitle = "测试曲目",
                             activeSource = "内置音频 · 离线可播",
-                            cachedPositionMs = 0L,
-                            cachedDurationMs = 1000L,
                             hasContent = true,
                             panelWidth = 460.dp,
                             panelHeight = 210.dp,

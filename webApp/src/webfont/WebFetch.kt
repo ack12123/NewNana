@@ -8,7 +8,6 @@ package com.tutupai.newnana.webfont
 
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
-import kotlin.io.encoding.Base64
 
 @JsFun(
     """
@@ -30,8 +29,21 @@ private external fun abortController(controller: JsAny?)
 
 @JsFun(
     """
+        function isConstrainedNetworkJs() {
+            var conn = typeof navigator !== 'undefined' && navigator.connection;
+            if (!conn) return false;
+            if (conn.saveData) return true;
+            var t = String(conn.effectiveType || '').toLowerCase();
+            return t === 'slow-2g' || t === '2g';
+        }
+    """,
+)
+internal external fun isConstrainedNetwork(): Boolean
+
+@JsFun(
+    """
         function fetchTextJs(url, controller, onOk, onErr) {
-            var timer = controller ? setTimeout(function () { controller.abort(); }, 10000) : null;
+            var timer = controller ? setTimeout(function () { controller.abort(); }, 6000) : null;
             fetch(url, { credentials: 'omit', signal: controller ? controller.signal : undefined })
                 .then(function (r) {
                     if (!r.ok) { onErr('http ' + r.status); return null; }
@@ -52,8 +64,8 @@ private external fun fetchTextJs(
 
 @JsFun(
     """
-        function fetchBytesAsBase64Js(url, controller, onOk, onErr) {
-            var timer = controller ? setTimeout(function () { controller.abort(); }, 15000) : null;
+        function fetchUint8ArrayJs(url, controller, onOk, onErr) {
+            var timer = controller ? setTimeout(function () { controller.abort(); }, 8000) : null;
             fetch(url, { credentials: 'omit', signal: controller ? controller.signal : undefined })
                 .then(function (r) {
                     if (!r.ok) { onErr('http ' + r.status); return null; }
@@ -61,25 +73,31 @@ private external fun fetchTextJs(
                 })
                 .then(function (buf) {
                     if (buf === null) return;
-                    var bytes = new Uint8Array(buf);
-                    var chunks = [];
-                    var step = 0x8000;
-                    for (var i = 0; i < bytes.length; i += step) {
-                        chunks.push(String.fromCharCode.apply(null, bytes.subarray(i, i + step)));
-                    }
-                    onOk(btoa(chunks.join('')));
+                    onOk(new Uint8Array(buf), buf.byteLength);
                 })
                 .catch(function (e) { onErr(String(e)); })
                 .finally(function () { if (timer !== null) clearTimeout(timer); });
         }
     """,
 )
-private external fun fetchBytesAsBase64Js(
+private external fun fetchUint8ArrayJs(
     url: String,
     controller: JsAny?,
-    onOk: (String) -> Unit,
+    onOk: (JsAny, Int) -> Unit,
     onErr: (String) -> Unit,
 )
+
+@JsFun("(bytes, offset) => (bytes[offset] | (bytes[offset + 1] << 8) | (bytes[offset + 2] << 16) | (bytes[offset + 3] << 24))")
+private external fun readUint8Word(
+    bytes: JsAny,
+    offset: Int,
+): Int
+
+@JsFun("(bytes, index) => bytes[index]")
+private external fun readUint8Byte(
+    bytes: JsAny,
+    index: Int,
+): Int
 
 @JsFun(
     """
@@ -89,6 +107,29 @@ private external fun fetchBytesAsBase64Js(
     """,
 )
 internal external fun consoleWarn(message: String)
+
+/** 直接从 JS Uint8Array 按 4 字节整型块拷入 Kotlin ByteArray，跳过 String/Base64 编解码，降低移动端内存峰值与主线程停顿。 */
+private fun copyUint8Array(
+    bytes: JsAny,
+    length: Int,
+): ByteArray {
+    val out = ByteArray(length)
+    var i = 0
+    val alignedEnd = length and 3.inv()
+    while (i < alignedEnd) {
+        val word = readUint8Word(bytes, i)
+        out[i] = (word and 0xFF).toByte()
+        out[i + 1] = ((word ushr 8) and 0xFF).toByte()
+        out[i + 2] = ((word ushr 16) and 0xFF).toByte()
+        out[i + 3] = ((word ushr 24) and 0xFF).toByte()
+        i += 4
+    }
+    while (i < length) {
+        out[i] = readUint8Byte(bytes, i).toByte()
+        i++
+    }
+    return out
+}
 
 internal suspend fun fetchTextOrNull(url: String): String? =
     suspendCancellableCoroutine { cont ->
@@ -111,12 +152,12 @@ internal suspend fun fetchBytesOrNull(url: String): ByteArray? =
     suspendCancellableCoroutine { cont ->
         val controller = createAbortController()
         cont.invokeOnCancellation { abortController(controller) }
-        fetchBytesAsBase64Js(
+        fetchUint8ArrayJs(
             url,
             controller,
-            { b64 ->
+            { bytes, length ->
                 if (cont.isActive) {
-                    cont.resume(runCatching { Base64.decode(b64) }.getOrNull())
+                    cont.resume(runCatching { copyUint8Array(bytes, length) }.getOrNull())
                 }
             },
             { err ->

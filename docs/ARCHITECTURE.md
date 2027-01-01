@@ -31,7 +31,7 @@ shared/src/
 
 ## 状态、设置与播放链路
 
-- **顶层状态**：[MainScreen.kt](<../shared/src/MainScreen.kt>) 是路由栈、Pager、播放器和导入管理器的唯一持有者，避免重复创建引擎。具体路由分发在 `navigation/MainRouteHost.kt`，导航栏/侧栏挂载在 `navigation/ShellGlassNavigationHost.kt`，栈操作与日志在 `navigation/RouteActions.kt`，Pager 和鼠标拖页在 `navigation/ShellPager.kt`。
+- **顶层状态**：[MainScreen.kt](<../shared/src/MainScreen.kt>) 是路由栈、Pager、播放器和导入管理器的唯一持有者，避免重复创建引擎。具体路由分发在 `navigation/MainRouteHost.kt`，宽屏常驻侧栏挂载在 `navigation/ShellGlassNavigationHost.kt`，窄屏底栏直接挂在 `Route.Shell` 内并采样专属 `shellBackdrop`（避免二级页面切入时底栏浮在转场上方），栈操作与日志在 `navigation/RouteActions.kt`，Pager 和鼠标拖页在 `navigation/ShellPager.kt`。
 - **分组设置**：[AppSettings.kt](<../shared/src/settings/AppSettings.kt>) 只做聚合，实际状态拆成 `ThemeSettings`、`GlassSettings`、`BehaviorSettings` 三组，底层通过 `SettingsStorage` 接口注入。Web 端优先写 `localStorage`，只在 `localStorage` 不可用时退回到第一方功能性 Cookie（读取时仍兼容旧 Cookie）。
 - **Android Context**：统一由 `shared/src@android/platform/PlatformContext.kt` 持有，`MainActivity` 启动界面前调用一次 `PlatformContext.init(applicationContext)`，业务层不再四处传 Context。
 - **单一曲库注册表**：[AudioLibrary.kt](<../shared/src/data/AudioLibrary.kt>) 里的 `AudioLibraryCatalog.entries` 同时驱动侧栏入口、路由分发、随机播放池和 `PeopleCatalog.anchors`。要新增一个带音频库的人物，只要在外部音频目录新建同名一级目录、跑一遍 `tools/gen_catalog.py`，再到 `PeopleCatalog.all` 和 `AudioLibraryCatalog.entries` 各加一条记录就行；只加普通直播间人物则只需改 `PeopleCatalog.all`。
@@ -53,15 +53,15 @@ shared/src/
 ## 页面壳、输入适配与性能细节
 
 - **页面壳**：`ui/GlassPageScaffold.kt` 负责 Miuix `Scaffold`、折叠大标题、常驻 `VerticalScrollBar` 和页面级 `Backdrop`。
-- **桌面滚动与越界**：`DesktopPointerScroll.kt` 补齐了鼠标左键拖拽滚动；`WheelOverscroll.kt` 让滚轮和触控板在列表到边界后复用官方 `MiuixOverscrollEffect` 做阻尼拉伸，并在静默 140ms 后触发一次弹簧收回。右侧滚动条通过 `StableLazyScrollBarAdapter.kt` 缓存每项实测高度、按真实像素计算比例尺，避免卡片和小标题混排时拖柄跳动。
+- **桌面滚动与越界**：`DesktopPointerScroll.kt` 补齐了鼠标左键拖拽滚动；滚轮与触控板保留 Compose 原生滚动与顶栏折叠联动，按压/拖拽越界交给官方 `overScrollVertical`。`WheelEdgeBounce.kt` 在 `Final` pass 观察越界输入，复用 Miuix 三次阻尼曲线与临界阻尼弹簧，并同步 `scrollBehavior.state.overscrollOffset` 让大标题联动拉伸，反向滑动平滑退回且过滤惯性拖尾。右侧滚动条用 `StableLazyScrollBarAdapter.kt` 记录实测项高，窗口宽度改变时重新测量。
 - **Web 视口保护**：`webApp/resources/index.html` 拦截触控板捏合产生的 `Ctrl+wheel` 和 WebKit `gesture` 事件，防止 `visualViewport` 被意外放大后把右侧滚动条挤出屏幕；真机偶发缩放抖动带了 150ms 防抖和 `1.05` 阈值，确认仍异常时最多自动重载恢复一次。
 - **底部遮挡计算**：`ui/AppLayoutSpec.kt` 的 `bottomChromeGeometry` 统一根据实测的底栏和搜索停靠栏高度，算出 mini 播放条锚点与 `LocalBottomOverlayInset`，页面不再各自写死留白高度。
-- **低开销渲染细节**：播放波纹在绘制循环内直接算高度，不在动画帧里分配列表；`OpticallyCenteredLetter` 用模块级有界缓存保存字形光学偏移，索引条重复拖拽不再反复触发离屏栅格化和像素回读；关于页流光背景滚动淡出后同时暂停着色器帧循环和颜色弹簧协程，着色器也对 `color.a` 做了下限保护避免除零。
-- **Web 字体预热**：`WebFontWarmup` 仅在具备 `/font-fallback/` 代理的站点启用，并延后到首帧稳定后再触发，避免在弱网开屏时抢占字体与音频带宽。
+- **低开销渲染细节**：播放波纹在绘制循环内直接算高度，不在动画帧里分配列表；`OpticallyCenteredLetter` 用模块级有界缓存保存字形光学偏移，索引条重复拖拽不再反复触发离屏栅格化和像素回读；关于页对齐 Miuix 官方 `BgEffectBackground` 随首帧立即渲染，并提前在主界面空闲时预编译并缓存 `AboutBackgroundPainter`（滚动淡出后暂停着色器帧循环和颜色弹簧协程，着色器也对 `color.a` 做了下限保护避免除零）。
+- **Web 字体与弱网优化**：Web 主字体按需加载小米官方 MiSans 可变字体（`WebFetch.kt` 直接按 32 位块从 `Uint8Array` 拷贝二进制字节，跳过 Base64 编解码；仅注册实际使用的 4 档字重）；首屏启动不再并行预拉 1.07 MiB 随包 Noto，仅在 MiSans 超时或异常时按需回退，首屏就绪后在非省流/非 2G 网络下后台预热常用二级界面字形分片避免切页跳字；`sw.js` 在跨版本 `newnana-fonts-v1` 缓存中持久保留 MiSans 与回退分片，`WebFontWarmup` 延后 4 秒再预热 emoji 回退分片。
 
 ## 界面、主题与背景捕获
 
-Android 与 Web 统一基于 Miuix 0.9.5-rc07（`miuix-ui`、`miuix-preference`、`miuix-glass`、`miuix-icons-symbol`、`miuix-nav`）构建。
+Android 与 Web 统一基于 Miuix 0.9.5-rc08（`miuix-ui`、`miuix-preference`、`miuix-glass`、`miuix-icons-symbol`、`miuix-nav`）构建。
 
 - [AppTheme.kt](<../shared/src/theme/AppTheme.kt>) 把颜色模式、Monet、种子色、配色风格与色彩规格映射到 `ThemeController`；连续圆角由 `LocalSquircleEnabled` 控制。
 - `NavDisplay` 内挂着 `Route.Shell`（内部用 `HorizontalPager` 承载「首页 / 设置」），音频库、主题、关于、致谢、许可证都是二级路由。

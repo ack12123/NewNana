@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -86,7 +88,7 @@ internal fun PlayerPopupTitle(
     }
 }
 
-/** 进度条 + 左右当前/总时长，mini 与展开位置连续过渡。 */
+/** 进度条 + 左右当前/总时长，局部订阅播放进度并缓存退场帧，避免 250ms 轮询带动外层玻璃面板重组。 */
 @Composable
 internal fun PlayerPopupProgressRow(
     controller: PlayerController,
@@ -95,9 +97,18 @@ internal fun PlayerPopupProgressRow(
     contentWidth: Dp,
     touchHeight: Dp,
     p: Float,
-    cachedPositionMs: Long,
-    cachedDurationMs: Long,
 ) {
+    val cachedPositionMs = remember { mutableLongStateOf(controller.positionMs) }
+    val cachedDurationMs = remember { mutableLongStateOf(controller.durationMs) }
+    val liveTrack = controller.currentTrack
+    val livePositionMs = controller.positionMs
+    val liveDurationMs = controller.durationMs
+    SideEffect {
+        if (liveTrack != null && liveDurationMs > 0L) {
+            cachedPositionMs.longValue = livePositionMs
+            cachedDurationMs.longValue = liveDurationMs
+        }
+    }
     Box(
         modifier =
             Modifier
@@ -114,8 +125,8 @@ internal fun PlayerPopupProgressRow(
             timeLabelWidth = ProgressTimeLabelWidth,
             timeLabelAlpha = PROGRESS_LABEL_FULL_ALPHA,
             timeLabelSpacing = ProgressTimeLabelSpacing,
-            positionMs = cachedPositionMs,
-            durationMs = cachedDurationMs,
+            positionMs = if (liveTrack != null && liveDurationMs > 0L) livePositionMs else cachedPositionMs.longValue,
+            durationMs = if (liveTrack != null && liveDurationMs > 0L) liveDurationMs else cachedDurationMs.longValue,
         )
     }
 }

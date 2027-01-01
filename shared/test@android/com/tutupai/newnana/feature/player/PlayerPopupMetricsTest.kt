@@ -36,6 +36,16 @@ class PlayerPopupMetricsTest {
     }
 
     @Test
+    fun coverKeepsConcentricCornersAndEqualInsetsDuringExpansion() {
+        for (step in 0..20) {
+            val progress = step / 20f
+            val metrics = playerPopupMetrics(360.dp, 64.dp + 180.dp * progress, progress)
+            assertEquals(metrics.coverLeft, metrics.coverTop)
+            assertEquals(metrics.corner.value, (metrics.coverLeft + metrics.coverCorner).value, 0.001f)
+        }
+    }
+
+    @Test
     fun everyIntermediateProgressStaysInsideThePanel() {
         val panelWidth = 460.dp
         val panelHeight = 244.dp

@@ -30,7 +30,7 @@ import top.yukonga.miuix.kmp.blur.BlurBlendMode
 import top.yukonga.miuix.kmp.blur.BlurDefaults
 import top.yukonga.miuix.kmp.blur.textureBlur
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Music1
+import top.yukonga.miuix.kmp.icon.symbol.MusicNote
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -92,7 +92,7 @@ internal fun AboutHeader(
                     }.squircleSurface(colors.primary, cornerRadius = LogoCornerRadius),
         ) {
             Icon(
-                MiuixIcons.Symbol.Music1.toImageVector(),
+                MiuixIcons.Symbol.MusicNote.toImageVector(),
                 contentDescription = null,
                 modifier = Modifier.size(AppIconGlyphSize),
                 tint = colors.onPrimary,

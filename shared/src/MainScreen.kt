@@ -21,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -29,6 +30,7 @@ import com.tutupai.newnana.data.toPlayableTrack
 import com.tutupai.newnana.feature.player.LocalOpenPlayerSheet
 import com.tutupai.newnana.feature.player.PlayerPopupHost
 import com.tutupai.newnana.feature.player.rememberPlayerPopupState
+import com.tutupai.newnana.feature.settings.warmUpAboutBackgroundPainter
 import com.tutupai.newnana.navigation.BackGestureBridge
 import com.tutupai.newnana.navigation.MainRouteHost
 import com.tutupai.newnana.navigation.Route
@@ -51,8 +53,10 @@ import com.tutupai.newnana.ui.rememberGlassStroke
 import com.tutupai.newnana.ui.rememberGlassStyle
 import com.tutupai.newnana.util.AppLog
 import com.tutupai.newnana.util.AppLogTag
+import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.nav.core.NavCornerClipMode
 import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
 import top.yukonga.miuix.kmp.nav.core.navBackStackOf
 import top.yukonga.miuix.kmp.nav.core.rememberNavSystemCornerRadius
@@ -73,16 +77,11 @@ fun MainScreen() {
     val stack = remember { navBackStackOf(Route.Shell) }
     val current = stack.lastOrNull() as? Route ?: Route.Shell
     val colors = MiuixTheme.colorScheme
-    val rootBackdrop =
-        if (glass.enableBlur) {
-            rememberLayerBackdrop(backgroundColor = colors.surface)
-        } else {
-            null
-        }
     val glassStyle = rememberGlassStyle()
     val glassMaterial = rememberGlassMaterial()
     val stroke = rememberGlassStroke()
     var warmupVisible by remember { mutableStateOf(glass.enableBlur) }
+    val hasPlayerContent = controller.currentTrack != null || controller.error != null
     val isShell = stack.size == 1 && current == Route.Shell
     val playerInPage = current is Route.AudioLibrary
     val swipe = if (behavior.enableSwipeDismiss) NavSwipeDirection.LeftToRight else NavSwipeDirection.None
@@ -92,10 +91,14 @@ fun MainScreen() {
     val selection = rememberShellSelection(pagerState, scope)
     val navCornerRadius = rememberNavSystemCornerRadius()
     val navEffects =
-        remember(navCornerRadius) {
+        remember(navCornerRadius, colors.surface) {
+            // 对齐 Miuix 官方 NavTransitions.MiuixDefault 规范：仅裁切前导边、跟随平台系统圆角。
             NavDisplayEffects(
+                enableCornerClip = true,
                 cornerClipRadius = navCornerRadius,
+                cornerClipMode = NavCornerClipMode.Leading,
                 blockInputDuringTransition = true,
+                backdropColor = colors.surface,
             )
         }
 
@@ -103,6 +106,12 @@ fun MainScreen() {
 
     LaunchedEffect(current, stack.size) {
         AppLog.i(AppLogTag.NAV) { "路由变化 current=${routeLabel(current)} depth=${stack.size} playerInPage=$playerInPage" }
+    }
+    LaunchedEffect(Unit) {
+        // 首屏交互与字体稳定后再后台预编译关于页着色器，避免与开屏帧和分片加载争抢主线程。
+        withFrameNanos { }
+        delay(600L)
+        warmUpAboutBackgroundPainter()
     }
 
     val playerPopupState = rememberPlayerPopupState()
@@ -120,21 +129,30 @@ fun MainScreen() {
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)),
             ) {
-                if (warmupVisible && rootBackdrop != null) {
-                    GlassWarmup(
-                        onFinished = { warmupVisible = false },
-                        modifier = Modifier.align(Alignment.TopStart),
-                    )
-                }
-                val backdropModifier =
-                    if (rootBackdrop != null) {
-                        Modifier.layerBackdrop(rootBackdrop)
-                    } else {
-                        Modifier.background(colors.surface)
-                    }
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     // 大屏（含侧栏后剩余空间仍充足）启用左侧液态玻璃导航栏，窄屏保留底部悬浮玻璃底栏。
                     val useRail = maxWidth >= AppLayoutSpec.RailBreakpoint
+                    // 仅当侧栏、玻璃预热或悬浮播放条确实采样根背景时才挂 rootBackdrop，避免手机端空闲浏览多跑一层全屏离屏 FBO。
+                    val needRootBackdrop =
+                        glass.enableBlur && (useRail || warmupVisible || (glass.enableFloatingBarBlur && hasPlayerContent))
+                    val rootBackdrop =
+                        if (needRootBackdrop) {
+                            rememberLayerBackdrop(backgroundColor = colors.surface)
+                        } else {
+                            null
+                        }
+                    if (warmupVisible && rootBackdrop != null) {
+                        GlassWarmup(
+                            onFinished = { warmupVisible = false },
+                            modifier = Modifier.align(Alignment.TopStart),
+                        )
+                    }
+                    val backdropModifier =
+                        if (rootBackdrop != null) {
+                            Modifier.layerBackdrop(rootBackdrop)
+                        } else {
+                            Modifier.background(colors.surface)
+                        }
                     LaunchedEffect(useRail) {
                         AppLog.i(AppLogTag.NAV) { "导航形态：${if (useRail) "侧栏" else "底栏"}（maxWidth=$maxWidth）" }
                     }
@@ -146,7 +164,6 @@ fun MainScreen() {
                             hasPlayer = controller.currentTrack != null,
                         )
                     val railReserveStart = chromeState.railReserveStart
-                    val navVisible = chromeState.navVisible
                     CompositionLocalProvider(
                         LocalBottomOverlayInset provides chromeState.overlayInset,
                         LocalBottomDockHeightReporter provides chromeState.reportPageDockHeight,
@@ -172,6 +189,11 @@ fun MainScreen() {
                                     routes = routes,
                                     navEffects = navEffects,
                                     swipeDismiss = swipe,
+                                    useRail = useRail,
+                                    glassStyle = glassStyle,
+                                    glassMaterial = glassMaterial,
+                                    stroke = stroke,
+                                    onNavHeightChanged = chromeState.reportNavHeight,
                                     controller = controller,
                                     importManager = importManager,
                                     importedTracks = importedTracks,
@@ -183,17 +205,13 @@ fun MainScreen() {
                         ShellGlassNavigationHost(
                             current = current,
                             useRail = useRail,
-                            navVisible = navVisible,
                             selection = selection,
                             routes = routes,
                             backdrop = rootBackdrop,
                             style = glassStyle,
                             material = glassMaterial,
                             stroke = stroke,
-                            startPadding = railReserveStart,
-                            onNavHeightChanged = chromeState.reportNavHeight,
                             railModifier = Modifier.align(Alignment.TopStart),
-                            barModifier = Modifier.align(Alignment.BottomCenter),
                         )
 
                         PlayerPopupHost(

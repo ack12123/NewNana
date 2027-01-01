@@ -4,7 +4,7 @@ androidx-core-splashscreen = "1.2.0"
 androidx-lifecycle = "2.11.0"
 androidx-navigationevent = "1.2.0"
 kotlinx-serialization = "1.13.0"
-miuix = "0.9.5-rc07"
+miuix = "0.9.5-rc08"
 
 [libraries]
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidx-activity-compose" }

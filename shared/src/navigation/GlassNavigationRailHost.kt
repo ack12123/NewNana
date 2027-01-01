@@ -9,9 +9,9 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassNavigationRail
 import top.yukonga.miuix.kmp.glass.rememberGlassNavigationRailState
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.AppSettings
-import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
-import top.yukonga.miuix.kmp.icon.symbol.Music1
+import top.yukonga.miuix.kmp.icon.symbol.HomeFill
+import top.yukonga.miuix.kmp.icon.symbol.MusicNote
+import top.yukonga.miuix.kmp.icon.symbol.SettingsFill
 import top.yukonga.miuix.kmp.material.EdgeStroke
 import top.yukonga.miuix.kmp.material.GlassMaterial
 import top.yukonga.miuix.kmp.material.GlassStyle
@@ -42,11 +42,11 @@ internal fun GlassNavigationRailHost(
     val railItems =
         remember {
             buildList {
-                add(glassNavigationItem(MiuixIcons.Symbol.HomeScreen.toImageVector(), ShellDestination.Home.label))
+                add(glassNavigationItem(MiuixIcons.Symbol.HomeFill.toImageVector(), ShellDestination.Home.label))
                 AudioLibraryCatalog.entries.forEach { library ->
-                    add(glassNavigationItem(MiuixIcons.Symbol.Music1.toImageVector(), library.title))
+                    add(glassNavigationItem(MiuixIcons.Symbol.MusicNote.toImageVector(), library.title))
                 }
-                add(glassNavigationItem(MiuixIcons.Symbol.AppSettings.toImageVector(), ShellDestination.Settings.label))
+                add(glassNavigationItem(MiuixIcons.Symbol.SettingsFill.toImageVector(), ShellDestination.Settings.label))
             }
         }
     val settingsRailIndex = railItems.lastIndex

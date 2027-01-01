@@ -1,7 +1,6 @@
 package com.tutupai.newnana.ui
 
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -12,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import top.yukonga.miuix.kmp.glass.GlassMotion
 
 /** 页面壳读取的额外底部遮挡（底栏、mini 播放条等实测值），供列表留白与浮层避让使用。 */
 val LocalBottomOverlayInset = compositionLocalOf<Dp> { UiSpacing.None }
@@ -69,7 +69,7 @@ internal fun rememberBottomChromeState(
     val bottomOverlayInset by
         animateDpAsState(
             targetValue = chrome.overlayInset,
-            animationSpec = tween(durationMillis = AppLayoutSpec.OVERLAY_INSET_ANIMATION_MILLIS),
+            animationSpec = GlassMotion.navShowHide(),
             label = "bottomOverlayInset",
         )
     return BottomChromeState(

@@ -26,7 +26,7 @@ NewNana 是一个用 Kotlin Multiplatform 和 Compose Multiplatform 写的语音
 | 构建工具 | Kotlin Toolchain / Amper 0.15.0 |
 | Kotlin | 2.5.0 |
 | Compose Multiplatform | 1.13.0 |
-| 界面组件库 | Miuix 0.9.5-rc07（Android / Web 共用） |
+| 界面组件库 | Miuix 0.9.5-rc08（Android / Web 共用） |
 | 取色算法 | Material Color Utilities 6.1.0（MaterialKolor 封装） |
 | Android SDK | minSdk 33，compile / target 37 |
 | 包名 | `com.tutupai.newnana` |

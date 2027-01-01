@@ -13,7 +13,7 @@ NewNana 自己的源代码按 [Apache License 2.0](<LICENSE>) 发布。项目用
 
 | 项目 | 版本 / 制品 | 用途 | 许可与版权 |
 | --- | --- | --- | --- |
-| [Miuix](https://github.com/compose-miuix-ui/miuix) | 0.9.5-rc07，`top.yukonga.miuix.kmp:miuix-ui`、`miuix-preference`、`miuix-glass`、`miuix-icons-symbol`、`miuix-nav` | 两端共用的 UI 组件、偏好设置、液态玻璃、符号图标与导航转场 | Apache-2.0；Copyright compose-miuix-ui contributors |
+| [Miuix](https://github.com/compose-miuix-ui/miuix) | 0.9.5-rc08，`top.yukonga.miuix.kmp:miuix-ui`、`miuix-preference`、`miuix-glass`、`miuix-icons-symbol`、`miuix-nav` | 两端共用的 UI 组件、偏好设置、液态玻璃、符号图标与导航转场 | Apache-2.0；Copyright compose-miuix-ui contributors |
 | [Compose Multiplatform](https://github.com/JetBrains/compose-multiplatform) | 1.13.0，`runtime`、`foundation`、`ui`、`animation`、`components-resources` | 共享 UI、布局、动画与资源管理 | Apache-2.0；Copyright JetBrains s.r.o.、AndroidX 及各文件贡献者 |
 | [Kotlin](https://github.com/JetBrains/kotlin) | 2.5.0，标准库与 serialization 编译器插件 | 语言与标准库 | Apache-2.0；Copyright JetBrains s.r.o. 与 Kotlin contributors |
 | [kotlinx.coroutines](https://github.com/Kotlin/kotlinx.coroutines) | 随 Compose Multiplatform 传递引入 | 协程调度与异步任务 | Apache-2.0；Copyright JetBrains s.r.o. 与 contributors |

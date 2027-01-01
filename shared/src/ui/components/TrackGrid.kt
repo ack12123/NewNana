@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tutupai.newnana.data.Track
 import com.tutupai.newnana.ui.UiRadius
@@ -73,6 +74,7 @@ internal fun TrackTileCard(
     isPlaying: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    cornerRadius: Dp = UiRadius.Large,
 ) {
     val colors = MiuixTheme.colorScheme
     val cardColors =
@@ -84,7 +86,7 @@ internal fun TrackTileCard(
     Card(
         onClick = onClick,
         modifier = modifier.handCursor(),
-        cornerRadius = UiRadius.Large,
+        cornerRadius = cornerRadius,
         insideMargin = TrackCardInsideMargin,
         colors = cardColors,
         pressFeedbackType = PressFeedbackType.Sink,

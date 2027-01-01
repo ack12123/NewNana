@@ -1,7 +1,7 @@
-name: Deploy Web (Cloudflare Pages)
+name: Deploy Web (Cloudflare Workers)
 
 # 网页版部署：源码在 GitHub，内置音频托管在 Cloudflare R2；GitHub Actions 负责编译 Kotlin/Wasm 产物，
-# 再由 Cloudflare Pages 对外提供静态站点。注意：Cloudflare 只“托管/分发”，不负责编译。
+# 再由 Cloudflare Workers（Static Assets + /font-fallback/ 字体代理）对外提供站点。注意：Cloudflare 只“托管/分发”，不负责编译。
 
 on:
   # 开源初期不随 push 自动部署：先在仓库 Secrets 配置 Cloudflare 凭据，验证后可改回 push 触发。
@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: pages-${{ github.ref }}
+  group: workers-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -67,7 +67,8 @@ jobs:
           test -s "$DIR/licenses/MIT-MaterialKolor.txt"
           test -s "$DIR/licenses/OFL-1.1.txt"
           test -s "$DIR/licenses/BSD-3-Clause-Skia.txt"
-          test -s 'functions/font-fallback/[[path]].js'
+          test -s wrangler.toml
+          test -s worker/index.js
           python3 - "$DIR" <<'PY'
           from pathlib import Path
           import re
@@ -104,7 +105,7 @@ jobs:
           catalog = Path('shared/src/data/AudioCatalog.kt').read_text(encoding='utf-8')
           assert re.search(r'^\s*Track\(', catalog, re.M), 'AudioCatalog.kt has no tracks'
           oversized = [(str(p.relative_to(root)), p.stat().st_size) for p in files if p.stat().st_size > 25 * 1024 * 1024]
-          assert not oversized, f'Cloudflare Pages 25 MiB per-file limit: {oversized}'
+          assert not oversized, f'Cloudflare Workers 静态资源 25 MiB per-file limit: {oversized}'
           print(f'Validated {len(files)} files, no bundled audio (hosted on R2)')
           PY
           echo "dir=$DIR" >> "$GITHUB_OUTPUT"
@@ -132,9 +133,9 @@ jobs:
           done
           .smoke-venv/bin/python tools/web_smoke_test.py --url http://127.0.0.1:8081/ --browsers chromium,webkit
 
-      - name: Deploy to Cloudflare Pages
+      - name: Deploy to Cloudflare Workers
         uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy ${{ steps.dist.outputs.dir }} --project-name=newnana-web
+          command: deploy

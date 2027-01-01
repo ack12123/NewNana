@@ -112,7 +112,7 @@ fun main() {
 }
 
 /**
- * 生僻字/emoji 的远程回退字体走同源 `/font-fallback/` 代理，该代理由 Cloudflare Pages Functions 提供；
+ * 生僻字/emoji 的远程回退字体走同源 `/font-fallback/` 代理，该代理由 Cloudflare Worker（`worker/index.js`）提供；
  * GitHub Pages 等纯静态托管没有它，置空以免每次回退都产生 404 请求（常规字符仍由随包 Noto 子集覆盖）。
  */
 internal fun webFontFallbackUrl(

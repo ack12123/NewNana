@@ -1,7 +1,7 @@
 """Serve the built Web payload locally with honest single-byte-range audio transport.
 
 Standard-library-only, read-only static hosting with a same-origin /font-fallback/ proxy
-that mirrors the production Cloudflare Pages Function; not a production deployment or build task.
+that mirrors the production Cloudflare Worker font fallback; not a production deployment or build task.
 Run: python tools/serve_web.py --directory build/tasks/_webApp_buildWasmJsAppWasmJsRelease
 The default bind is loopback and the default port is 8081. No source/assets are modified.
 """

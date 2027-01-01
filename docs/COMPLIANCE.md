@@ -35,7 +35,7 @@
 
 - 纯静态站点，无账号、无服务端业务接口、无分析或跟踪脚本；唯一的外部资源是 MiSans 官方字体 CSS 与按需 WOFF2 子集（来自小米官方 CDN，详见 [THIRD_PARTY_NOTICES.md](<../THIRD_PARTY_NOTICES.md>)），其余脚本与资源均随站点同源提供；不收集或上传用户音频（Web 导入只保存在当前页面内存，刷新即失）。播放内置音频时会跨域请求配置的 Cloudflare R2 公共音频地址，桶的 CORS 策略只放开所需来源的 `GET/HEAD`。
 - 设置以 `localStorage` 为主、第一方 `newnana_*` 功能性 Cookie 为镜像与降级（`SameSite=Lax`，HTTPS 下 `Secure`），仅用于记住主题等偏好，不使用跟踪 Cookie。
-- Service Worker 只在 HTTPS 下注册，仅缓存应用壳与 Web 字体，不缓存远程音频；`/font-fallback/` 是 Cloudflare Pages Function，只接受由字母数字与 `/_-.` 组成、以 `.woff2` 结尾且不含 `..` 或 `//` 的相对路径，在服务端向 `fonts.gstatic.com` 请求 Noto 回退字体，浏览器不直接访问 Google 域名。
+- Service Worker 只在 HTTPS 下注册，仅缓存应用壳与 Web 字体，不缓存远程音频；`/font-fallback/` 是 Cloudflare Worker（`worker/index.js`）路由，只接受由字母数字与 `/_-.` 组成、以 `.woff2` 结尾且不含 `..` 或 `//` 的相对路径，在服务端向 `fonts.gstatic.com` 请求 Noto 回退字体，浏览器不直接访问 Google 域名。
 - `_headers` 统一设置 `X-Content-Type-Options: nosniff`、`Referrer-Policy: strict-origin-when-cross-origin`、`Permissions-Policy`（禁用摄像头/麦克风/定位/支付/USB）、`Strict-Transport-Security` 与 `X-Frame-Options: DENY`。暂未启用 CSP：启动页含内联脚本且 Wasm 运行需要 `wasm-unsafe-eval`，启用前需在 Chromium/WebKit 烟雾与真机上完整验证。
 
 ## 发布前检查清单

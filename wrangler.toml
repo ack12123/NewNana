@@ -1,7 +1,13 @@
-# Cloudflare Pages 配置（配合 .github/workflows/deploy-web.yml 使用）
+# Cloudflare Workers 配置：Worker 脚本（/font-fallback/ 字体代理）+ Static Assets 静态站点，
+# 配合 .github/workflows/deploy-web.yml 使用；本地手动发布：构建并 finalize 后在仓库根目录执行 npx wrangler deploy。
 name = "newnana-web"
 compatibility_date = "2026-10-17"
+main = "worker/index.js"
 
 # Amper 0.15.0 的实际 Release 输出；与本地构建和 workflow 校验保持一致。
-# 构建命令：./kotlin build -m webApp -v release
-pages_build_output_dir = "build/tasks/_webApp_buildWasmJsAppWasmJsRelease"
+# 构建命令：./kotlin build -m webApp -v release && python tools/finalize_web_dist.py
+[assets]
+directory = "build/tasks/_webApp_buildWasmJsAppWasmJsRelease"
+binding = "ASSETS"
+# 只有字体回退路径进入 Worker 脚本，其余静态资源由 Workers Static Assets 直接返回。
+run_worker_first = ["/font-fallback/*"]

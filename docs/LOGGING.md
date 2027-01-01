@@ -74,7 +74,7 @@ print(logs)
 http://127.0.0.1:8081/?log=off
 ```
 
-此时只有 W / E；非本地域名（Cloudflare Pages 部署）恒为 Release，URL 参数不生效。
+此时只有 W / E；非本地域名（Cloudflare 部署）恒为 Release，URL 参数不生效。
 
 ## Android：查看日志
 

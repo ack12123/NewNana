@@ -1,11 +1,12 @@
-// Compose Web 按需加载 Noto 回退字体的同源代理：
-// Compose 会把 fontFallbackUrl 与 "notosanssc/v40/....woff2" 这类路径拼接，
-// 然后到 fonts.gstatic.com/s/ 拉取；改由本站代理可避免部分网络无法稳定直连 Google Fonts。
+// NewNana Web 的 Cloudflare Worker：静态资源由 Workers Static Assets 托管，
+// 仅 /font-fallback/* 进入 Worker 脚本，把 Compose 按需加载的 Noto 回退字体
+// 从 fonts.gstatic.com 同源代理回来，浏览器不直接请求 Google 域名。
 
 const MAX_PATH_LENGTH = 256;
 const IMMUTABLE_CACHE_SECONDS = 365 * 24 * 60 * 60;
 const CACHE_CONTROL = `public, max-age=${IMMUTABLE_CACHE_SECONDS}, immutable`;
 const FALLBACK_PATH = /^[A-Za-z0-9][A-Za-z0-9/_.-]*\.woff2$/;
+const FALLBACK_PREFIX = "/font-fallback/";
 
 function isValidFallbackPath(path) {
     return (
@@ -18,17 +19,13 @@ function isValidFallbackPath(path) {
     );
 }
 
-export async function onRequest(context) {
-    const request = context.request;
+async function handleFontFallback(request, path, ctx) {
     if (request.method !== "GET") {
         return new Response("Method Not Allowed", {
             status: 405,
             headers: { Allow: "GET" },
         });
     }
-
-    const rawPath = context.params.path;
-    const path = Array.isArray(rawPath) ? rawPath.join("/") : String(rawPath || "");
     if (!isValidFallbackPath(path)) {
         return new Response("Not Found", { status: 404 });
     }
@@ -41,7 +38,7 @@ export async function onRequest(context) {
         const cached = await cache.match(cacheKey);
         if (cached) return cached;
     } catch (_) {
-        // 预览部署可能没有 Cache API，跳过缓存直接回源。
+        // 本地 wrangler dev 等环境可能没有 Cache API，跳过缓存直接回源。
     }
 
     let upstream;
@@ -63,9 +60,19 @@ export async function onRequest(context) {
     const response = new Response(upstream.body, { status: 200, headers });
 
     try {
-        context.waitUntil(cache.put(cacheKey, response.clone()).catch(() => {}));
+        ctx.waitUntil(cache.put(cacheKey, response.clone()).catch(() => {}));
     } catch (_) {
         // 边缘缓存不可用时仍返回字体响应。
     }
     return response;
 }
+
+export default {
+    async fetch(request, env, ctx) {
+        const url = new URL(request.url);
+        if (url.pathname.startsWith(FALLBACK_PREFIX)) {
+            return handleFontFallback(request, url.pathname.slice(FALLBACK_PREFIX.length), ctx);
+        }
+        return env.ASSETS.fetch(request);
+    },
+};

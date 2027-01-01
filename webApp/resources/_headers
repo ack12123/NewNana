@@ -1,4 +1,4 @@
-# Cloudflare Pages / Netlify static headers for NewNana Web.
+# Cloudflare Workers Static Assets (also Pages / Netlify) headers for NewNana Web.
 # Keep this file next to index.html in the deployed output directory.
 
 /*

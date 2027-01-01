@@ -50,6 +50,7 @@ reports/
 .smoke-venv/
 KernelSU/
 .history/
+.wrangler/
 
 # Secrets and signing material
 .env

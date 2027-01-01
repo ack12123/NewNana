@@ -29,6 +29,7 @@ REQUIRED_TRACKED = (
 FORBIDDEN_DIR_PARTS = {
     ".idea", ".vscode", ".codex", ".agents", ".claude", ".kotlin", ".gradle", ".amper", ".smoke-venv",
     ".local-research", "deliverables", "reports", "build", "__pycache__", "KernelSU", ".workbuddy", ".history",
+    ".wrangler",
 }
 FORBIDDEN_BASENAMES = {".DS_Store", "Thumbs.db", "local.properties"}
 FORBIDDEN_SUFFIXES = {
@@ -38,13 +39,13 @@ FORBIDDEN_SUFFIXES = {
 ALLOWED_LOCAL_HIDDEN = {
     ".git", ".github", ".editorconfig", ".gitattributes", ".gitignore", ".idea", ".codex", ".agents",
     ".claude", ".kotlin", ".gradle", ".amper", ".smoke-venv", ".local-research", ".vscode",
-    ".workbuddy", ".history",
+    ".workbuddy", ".history", ".wrangler",
 }
 REQUIRED_GITIGNORE = {
     "build/", ".kotlin/", ".gradle/", "__pycache__/", "*.apk",
     f"!{ROBOLECTRIC_HOST}", ".idea/", ".codex/", ".agents/", ".claude/",
     ".smoke-venv/", ".local-research/", "deliverables/", ".env", "*.jks", "*.keystore",
-    "shared/composeResources/files/audio/",
+    "shared/composeResources/files/audio/", ".wrangler/",
 }
 # 未跟踪条目里属于生成物/缓存的目录段、文件名与后缀。
 GENERATED_DIR_PARTS = {
@@ -139,7 +140,9 @@ def check_local_hidden_entries(tracked: list[str]) -> list[str]:
     for entry in sorted(ROOT.iterdir(), key=lambda p: p.name):
         if entry.name.startswith(".") and entry.name not in ALLOWED_LOCAL_HIDDEN:
             problems.append(f"unexpected hidden entry at repo root: {entry.name}")
-    for name in (".idea", ".codex", ".agents", ".claude", ".kotlin", ".gradle", ".smoke-venv", ".local-research"):
+    for name in (
+        ".idea", ".codex", ".agents", ".claude", ".kotlin", ".gradle", ".smoke-venv", ".local-research", ".wrangler",
+    ):
         if not (ROOT / name).exists():
             continue
         if git("check-ignore", "-q", "--", name).returncode != 0:

@@ -35,6 +35,7 @@ fun main() {
     }
     // 字体使用 Xiaomi HyperOS 默认字体 MiSans：按 Miuix 官方示例从小米官方 CSS 按需加载子集，
     // 不修改、不本地子集化 MiSans 字体文件；官方 CDN 不可用时回退到随包的 Noto Sans SC 子集。
+    // GitHub Pages（*.github.io）没有字体回退代理，直接使用随包 Noto 子集以避免缺字。
     ComposeViewport(
         configure = {
             isA11YEnabled = true
@@ -44,36 +45,44 @@ fun main() {
     ) {
         val fontFamilyResolver = LocalFontFamilyResolver.current
         val scope = rememberCoroutineScope()
+        val useBundledFont = remember { preferBundledWebFont(window.location.hostname) }
         val miSansManager =
             remember(fontFamilyResolver) {
-                installMiSansWebFonts(MISANS_CSS_URL, fontFamilyResolver, scope)
+                if (useBundledFont) null else installMiSansWebFonts(MISANS_CSS_URL, fontFamilyResolver, scope)
             }
         DisposableEffect(miSansManager) {
-            onDispose { miSansManager.close() }
+            onDispose { miSansManager?.close() }
         }
         var webFontFamily by remember { mutableStateOf<FontFamily?>(null) }
         var fontLoadFailed by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) {
             val miSans =
-                try {
-                    miSansManager.loadBaseFamily()
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (error: Throwable) {
-                    AppLog.w("App", "MiSans Web 字体加载异常，尝试回退字体", error)
+                if (miSansManager == null) {
                     null
+                } else {
+                    try {
+                        miSansManager.loadBaseFamily()
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Throwable) {
+                        AppLog.w("App", "MiSans Web 字体加载异常，尝试回退字体", error)
+                        null
+                    }
                 }
             if (miSans != null) {
                 AppLog.i(AppLogTag.APP) { "Web 字体加载完成（MiSans 按需子集）" }
                 webFontFamily = miSans
             } else {
-                AppLog.w("App", "MiSans Web 字体不可用，回退 Noto Sans SC 子集", null)
+                if (miSansManager != null) {
+                    AppLog.w("App", "MiSans Web 字体不可用，回退 Noto Sans SC 子集", null)
+                }
                 val fallback = loadWebFontFamily()
                 if (fallback == null) {
                     AppLog.i(AppLogTag.APP) { "Web 字体加载失败，保持启动页并提示重试" }
                     fontLoadFailed = true
                 } else {
-                    AppLog.i(AppLogTag.APP) { "Web 字体加载完成（Noto Sans SC 回退子集）" }
+                    val source = if (miSansManager == null) "随包 Noto Sans SC 子集" else "Noto Sans SC 回退子集"
+                    AppLog.i(AppLogTag.APP) { "Web 字体加载完成（$source）" }
                     webFontFamily = fallback
                 }
             }
@@ -89,7 +98,7 @@ fun main() {
                 // 等字体渲染出第一帧；首帧可见文字会触发 MiSans 中文子集按需加载，
                 // 等这些子集安装完成后再让 HTML 启动页退场，避免首屏短时间缺字。
                 withFrameNanos { }
-                miSansManager.awaitSettled()
+                miSansManager?.awaitSettled()
                 withFrameNanos { }
                 AppLog.i(AppLogTag.APP) { "首帧渲染完成，启动页退场" }
                 newnanaNotifyReady()
@@ -110,11 +119,17 @@ internal fun webFontFallbackUrl(
     hostname: String,
     origin: String = window.location.origin,
 ): String? =
-    if (hostname.lowercase().endsWith(".github.io")) {
+    if (preferBundledWebFont(hostname)) {
         null
     } else {
         "$origin/font-fallback/"
     }
+
+/**
+ * GitHub Pages 等没有字体回退代理的纯静态托管：直接用随包的 Noto Sans SC 子集作为应用字体，
+ * 不走 MiSans 官方 CDN 分片（iOS Safari 上远程分片加载不全时画布文字会缺字，且无代理可回退）。
+ */
+internal fun preferBundledWebFont(hostname: String): Boolean = hostname.lowercase().endsWith(".github.io")
 
 /** 回退用 Noto Sans SC 可变字体：wght 轴 100–900，映射 Regular / Medium / SemiBold / Bold 四档。 */
 private val WebFontWeightAxis =

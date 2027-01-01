@@ -45,7 +45,7 @@ class AboutScreenTest {
         }
         compose.waitForIdle()
         compose.onNodeWithText("NewNana").assertIsDisplayed()
-        compose.onNodeWithText("v1.0.0 (1)").assertIsDisplayed()
+        compose.onNodeWithText("v1.0.1 (2)").assertIsDisplayed()
         compose.onNodeWithText("开源许可证").assertIsDisplayed()
         compose.onNodeWithText("源码仓库").assertIsDisplayed()
         compose.onNodeWithText("Miuix 项目主页").assertIsDisplayed()

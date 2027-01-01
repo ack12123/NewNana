@@ -26,11 +26,11 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       # 与工具链自供给的 OpenJDK 25 对齐（见文件头 JDK 版本说明）。
       - name: Set up JDK 25
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: "25"
@@ -39,7 +39,7 @@ jobs:
       # shared 编译所需的 android 平台（本地解析到 android-37.0）无需在此显式
       # 安装：Kotlin Toolchain 自带 Android SDK provisioning，缺失时自动补全。
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
 
       # 三份缓存（最佳努力，未命中仅变慢不报错）：
       #   ~/.cache/JetBrains      工具链自举（JRE + Amper 发行包）
@@ -48,7 +48,7 @@ jobs:
       #   ~/.m2/repository         Robolectric 运行时下载 android-all 的本地仓
       # key 含 kotlin 脚本（内嵌工具链版本与 sha256）与全部模块配置。
       - name: Cache toolchain & dependencies
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ~/.cache/JetBrains

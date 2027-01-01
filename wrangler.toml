@@ -3,6 +3,11 @@
 name = "newnana-web"
 compatibility_date = "2026-10-17"
 main = "worker/index.js"
+# 生产入口为自定义域名 na.labr.cc.cd，关闭 *.workers.dev 子域。
+workers_dev = false
+routes = [
+    { pattern = "na.labr.cc.cd", custom_domain = true },
+]
 
 # Amper 0.15.0 的实际 Release 输出；与本地构建和 workflow 校验保持一致。
 # 构建命令：./kotlin build -m webApp -v release && python tools/finalize_web_dist.py

@@ -1,15 +1,13 @@
 product: wasm-js/app
+apply:
+  - //common.module-template.yaml
 
 dependencies:
   - //shared
   - $compose.ui
 
 settings:
-  kotlin:
-    version: 2.5.0
   compose:
-    enabled: true
-    version: 1.13.0
     resources:
       packageName: com.tutupai.newnana.web.resources
       exposedAccessors: true

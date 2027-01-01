@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
@@ -26,26 +25,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.zIndex
-import com.tutupai.newnana.data.AudioLibraryCatalog
 import com.tutupai.newnana.data.toPlayableTrack
-import com.tutupai.newnana.feature.home.HomeScreen
-import com.tutupai.newnana.feature.library.AudioLibraryScreen
 import com.tutupai.newnana.feature.player.LocalOpenPlayerSheet
 import com.tutupai.newnana.feature.player.PlayerPopupHost
 import com.tutupai.newnana.feature.player.rememberPlayerPopupState
-import com.tutupai.newnana.feature.settings.AboutScreen
-import com.tutupai.newnana.feature.settings.CreditsScreen
-import com.tutupai.newnana.feature.settings.LicenseDetailScreen
-import com.tutupai.newnana.feature.settings.LicensesScreen
-import com.tutupai.newnana.feature.settings.SettingsScreen
-import com.tutupai.newnana.feature.settings.ThemeScreen
 import com.tutupai.newnana.navigation.BackGestureBridge
-import com.tutupai.newnana.navigation.GlassNavigationBarHost
-import com.tutupai.newnana.navigation.GlassNavigationRailHost
+import com.tutupai.newnana.navigation.MainRouteHost
 import com.tutupai.newnana.navigation.Route
 import com.tutupai.newnana.navigation.RouteActions
 import com.tutupai.newnana.navigation.ShellDestination
-import com.tutupai.newnana.navigation.ShellPager
+import com.tutupai.newnana.navigation.ShellGlassNavigationHost
 import com.tutupai.newnana.navigation.mouseDragPager
 import com.tutupai.newnana.navigation.rememberShellSelection
 import com.tutupai.newnana.navigation.routeLabel
@@ -56,7 +45,6 @@ import com.tutupai.newnana.ui.AppLayoutSpec
 import com.tutupai.newnana.ui.GlassWarmup
 import com.tutupai.newnana.ui.LocalBottomDockHeightReporter
 import com.tutupai.newnana.ui.LocalBottomOverlayInset
-import com.tutupai.newnana.ui.handCursor
 import com.tutupai.newnana.ui.rememberBottomChromeState
 import com.tutupai.newnana.ui.rememberGlassMaterial
 import com.tutupai.newnana.ui.rememberGlassStroke
@@ -65,7 +53,6 @@ import com.tutupai.newnana.util.AppLog
 import com.tutupai.newnana.util.AppLogTag
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.nav.core.NavDisplay
 import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
 import top.yukonga.miuix.kmp.nav.core.navBackStackOf
 import top.yukonga.miuix.kmp.nav.core.rememberNavSystemCornerRadius
@@ -73,7 +60,7 @@ import top.yukonga.miuix.kmp.nav.transition.NavSwipeDirection
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * 根导航：NavDisplay 管二级页面栈，首页/设置在 ShellPager 内横向翻页；底部统一为悬浮玻璃导航。
+ * 根壳：持有顶层状态、根 Backdrop 与底部几何；路由分发在 [MainRouteHost]，玻璃导航挂载在 [ShellGlassNavigationHost]。
  */
 @Composable
 fun MainScreen() {
@@ -119,7 +106,6 @@ fun MainScreen() {
     }
 
     val playerPopupState = rememberPlayerPopupState()
-    val randomPool = remember { AudioLibraryCatalog.entries.flatMap { it.allTracks } }
 
     CompositionLocalProvider(LocalOpenPlayerSheet provides { playerPopupState.expand() }) {
         BackGestureBridge(
@@ -178,106 +164,35 @@ fun MainScreen() {
                                         },
                                     ),
                             ) {
-                                NavDisplay(stack, modifier = Modifier.fillMaxSize(), effects = navEffects) {
-                                    entry<Route.Shell>(swipeDismiss = NavSwipeDirection.None) {
-                                        ShellPager(pagerState, selection, Modifier.fillMaxSize()) { destination ->
-                                            when (destination) {
-                                                ShellDestination.Home -> {
-                                                    HomeScreen(
-                                                        onOpenAudioLibrary = { personId -> routes.push(Route.AudioLibrary(personId)) },
-                                                        onRandomPlay = {
-                                                            randomPool.randomOrNull()?.let { track -> controller.play(track) }
-                                                        },
-                                                    )
-                                                }
-
-                                                ShellDestination.Settings -> {
-                                                    SettingsScreen(
-                                                        importManager = importManager,
-                                                        onOpenTheme = { routes.push(Route.Theme) },
-                                                        onOpenAbout = { routes.push(Route.About) },
-                                                        onOpenCredits = { routes.push(Route.Credits) },
-                                                        onImportedTrackDeleted = controller::stopIfCurrent,
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                    entry<Route.AudioLibrary>(swipeDismiss = swipe) { route ->
-                                        AudioLibraryScreen(
-                                            personId = route.personId,
-                                            controller = controller,
-                                            importedTracks = importedTracks,
-                                            onBack = { routes.pop(route) },
-                                        )
-                                    }
-                                    entry<Route.Theme>(swipeDismiss = swipe) { route ->
-                                        ThemeScreen(onBack = { routes.pop(route) })
-                                    }
-                                    entry<Route.About>(swipeDismiss = swipe) { route ->
-                                        AboutScreen(
-                                            onBack = { routes.pop(route) },
-                                            onOpenLicenses = { routes.push(Route.Licenses) },
-                                            onOpenCredits = { routes.push(Route.Credits) },
-                                        )
-                                    }
-                                    entry<Route.Credits>(swipeDismiss = swipe) { route ->
-                                        CreditsScreen(onBack = { routes.pop(route) })
-                                    }
-                                    entry<Route.Licenses>(swipeDismiss = swipe) { route ->
-                                        LicensesScreen(
-                                            onBack = { routes.pop(route) },
-                                            onOpenLicense = { licenseId -> routes.push(Route.LicenseDetail(licenseId)) },
-                                        )
-                                    }
-                                    entry<Route.LicenseDetail>(swipeDismiss = swipe) { route ->
-                                        LicenseDetailScreen(
-                                            licenseId = route.licenseId,
-                                            onBack = { routes.pop(route) },
-                                        )
-                                    }
-                                }
+                                MainRouteHost(
+                                    stack = stack,
+                                    pagerState = pagerState,
+                                    selection = selection,
+                                    routes = routes,
+                                    navEffects = navEffects,
+                                    swipeDismiss = swipe,
+                                    controller = controller,
+                                    importManager = importManager,
+                                    importedTracks = importedTracks,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
                             }
                         }
 
-                        if (useRail) {
-                            GlassNavigationRailHost(
-                                current = current,
-                                selectedPage = selection.selectedIndex,
-                                backdrop = rootBackdrop,
-                                style = glassStyle,
-                                material = glassMaterial,
-                                stroke = stroke,
-                                onSelectHome = {
-                                    routes.popToShell()
-                                    selection.select(ShellDestination.Home.ordinal)
-                                },
-                                onSelectSettings = {
-                                    routes.popToShell()
-                                    selection.select(ShellDestination.Settings.ordinal)
-                                },
-                                onSelectLibrary = { personId ->
-                                    val route = Route.AudioLibrary(personId)
-                                    if (current != route) {
-                                        routes.popToShell()
-                                        routes.push(route)
-                                    }
-                                },
-                                modifier = Modifier.align(Alignment.TopStart).width(AppLayoutSpec.RailReserveWidth).handCursor(),
-                            )
-                        }
-
-                        GlassNavigationBarHost(
-                            visible = navVisible,
-                            selectedIndex = selection.selectedIndex,
-                            onSelect = selection::select,
+                        ShellGlassNavigationHost(
+                            current = current,
+                            useRail = useRail,
+                            navVisible = navVisible,
+                            selection = selection,
+                            routes = routes,
                             backdrop = rootBackdrop,
                             style = glassStyle,
                             material = glassMaterial,
                             stroke = stroke,
                             startPadding = railReserveStart,
-                            onHeightChanged = chromeState.reportNavHeight,
-                            modifier = Modifier.align(Alignment.BottomCenter).zIndex(AppLayoutSpec.NAVIGATION_Z_INDEX),
+                            onNavHeightChanged = chromeState.reportNavHeight,
+                            railModifier = Modifier.align(Alignment.TopStart),
+                            barModifier = Modifier.align(Alignment.BottomCenter),
                         )
 
                         PlayerPopupHost(

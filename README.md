@@ -5,6 +5,8 @@
 
 NewNana 是一个语音包播放器，使用 Kotlin Multiplatform 与 Compose Multiplatform 开发，同时提供 Android 与 Web（Kotlin/Wasm）版本。界面基于 Miuix 组件库构建，保留连续曲率平滑圆角、液态玻璃与悬浮底栏；Web 以 MiSans 官方 CSS 按需加载为主字体，随包仅打包 Noto Sans SC 回退字体子集（SIL OFL 1.1，来源与许可见 [PROVENANCE.md](<webApp/resources/fonts/PROVENANCE.md>)），不打包 Apple 字体或 SF Symbols 素材。内置音频不提交到 Git 仓库：Web 构建从 GitHub Release `audio-v1` 附件取回音频并随 Worker Static Assets 同源发布（`AUDIO_BASE_URL` 保持占位地址即可播放）；Android 使用本地随包资源或填入远程地址加载。
 
+> **Android 最低系统要求：Android 13（API 33）**。Miuix 液态玻璃与连续圆角依赖 API 33 引入的 `RuntimeShader`，Android 12 及更低版本无法运行 Android 版。
+
 ## 功能
 
 - 首页：娜娜、开心姐、三梦三位主播入口，以及对应平台主页与直播间链接。
@@ -24,10 +26,10 @@ NewNana 是一个语音包播放器，使用 Kotlin Multiplatform 与 Compose Mu
 | Compose Multiplatform | 1.13.0 |
 | 共享界面与组件库 | Miuix 0.9.5-rc07（Android 与 Web 共用） |
 | 取色算法 | Material Color Utilities 6.1.0（MaterialKolor 封装） |
-| Android 版本 | minSdk 33，compile / target 37 |
+| Android 版本 | minSdk 33（Android 13，`RuntimeShader` 限制），compile / target 37 |
 | 包名 | `com.tutupai.newnana` |
 
-第三方库版本统一维护在 [libs.versions.toml](<libs.versions.toml>)；Kotlin、Compose 与测试依赖版本见各目录的 `module.yaml`。
+第三方库版本统一维护在 [libs.versions.toml](<libs.versions.toml>)；Kotlin、Compose 与 Android SDK 版本统一在 [common.module-template.yaml](<common.module-template.yaml>) 维护，各模块的 `module.yaml` 通过 `apply` 复用。
 
 ## 目录结构
 
@@ -44,7 +46,7 @@ licenses/                    第三方许可全文
 ../NewNana-audio/            仓库外的音频素材目录（默认路径，不随 Git 分发）
 ```
 
-核心入口：[MainScreen.kt](<shared/src/MainScreen.kt>) 管理 `NavDisplay` 路由、Pager 壳层、播放器与导入；[AppTheme.kt](<shared/src/theme/AppTheme.kt>) 将主题设置映射到 Miuix；[TrackList.kt](<shared/src/ui/components/TrackList.kt>) 与 [SearchDock.kt](<shared/src/ui/components/SearchDock.kt>) 提供共享曲目列表与搜索停靠栏。
+核心入口：[MainScreen.kt](<shared/src/MainScreen.kt>) 持有顶层壳状态、根 Backdrop 与底部几何，[MainRouteHost.kt](<shared/src/navigation/MainRouteHost.kt>) 负责 `NavDisplay` 路由与 Pager 页面分发，[ShellGlassNavigationHost.kt](<shared/src/navigation/ShellGlassNavigationHost.kt>) 负责壳层玻璃侧栏/底栏挂载；[AppTheme.kt](<shared/src/theme/AppTheme.kt>) 将主题设置映射到 Miuix；[TrackList.kt](<shared/src/ui/components/TrackList.kt>) 与 [SearchDock.kt](<shared/src/ui/components/SearchDock.kt>) 提供共享曲目列表与搜索停靠栏。
 
 ## 本地构建
 
@@ -75,7 +77,7 @@ python tools\package_release.py
 .\kotlin.bat run -m webApp --port=8080 --no-open-browser
 ```
 
-测试分三层：`shared/test` / `shared/test@android` 的 JVM 单测与 Robolectric Compose UI 测试（官方 `androidx.compose.ui.test.junit4.v2.createComposeRule`，无需模拟器）；`tools/verify_all.py` 串起仓库卫生检查、构建、后处理、浏览器烟雾与 Android 编译并在失败时立即停止；`tools/web_smoke_test.py` 用真实 Chromium/WebKit 验证最终静态产物，包括字体延迟与加载失败重试两种启动页状态（Kotlin Toolchain 0.15 暂不支持 wasmJs 测试目标）。
+测试分三层：`shared/test` / `shared/test@android` 的 JVM 单测与 Robolectric Compose UI 测试（官方 `androidx.compose.ui.test.junit4.v2.createComposeRule`，无需模拟器）；`tools/verify_all.py` 串起仓库卫生检查、构建、后处理、浏览器烟雾与 Android 编译并在失败时立即停止；`tools/web_smoke_test.py` 用真实 Chromium/WebKit 验证最终静态产物，包括字体延迟与加载失败重试两种启动页状态（Kotlin Toolchain 0.15 暂不支持 wasmJs 测试目标）。`tools/test_finalize_web_dist.py` 为 Web 后处理脚本提供 Python 回归单测（改写依赖后哈希、字体样式表与 WASM preload 去重），由 `lint.yml` 运行。
 
 `tools/check_hygiene.py` 单独校验仓库卫生：必填的隐藏配置文件与 `.github/workflows/`、禁止入库的本地隐藏目录与密钥文件、`.gitignore` 覆盖、工作流权限与写法、许可文件与 Web 字体来源说明的一致性、音频不随仓库分发且曲目清单有效，以及 Kotlin 未使用 import；它同时是 `verify_all.py` 的第一个阶段和 `lint.yml` 的独立 job。
 
@@ -89,7 +91,7 @@ python tools\finalize_web_dist.py
 
 ## Web 部署
 
-仓库提供 GitHub Actions 工作流：`test.yml` 运行共享测试，`lint.yml` 跑仓库卫生检查与 ktlint 代码格式检查；`deploy-pages.yml` 在推送 `main` 或手动触发时下载 `audio-v1` 音频包、构建 Web Release、运行 `tools/finalize_web_dist.py` 并发布到 GitHub Pages（备用在线地址 <https://ack12123.github.io/NewNana/>，不需要额外密钥）；`deploy-web.yml` 在推送 `main` 或手动触发时执行，走同样的下载音频、构建/finalize 流程后通过 `wrangler deploy` 部署到 Cloudflare Workers（需在仓库 Secrets 配置 `CLOUDFLARE_API_TOKEN` 与 `CLOUDFLARE_ACCOUNT_ID`，Worker 脚本 `worker/index.js` 提供 `/font-fallback` 字体回退代理，静态资源与内置音频由 Workers Static Assets 托管）。主站 <https://na.labr.cc.cd/> 已绑定 Worker `newnana-web` 的自定义域名（`*.workers.dev` 已关闭）。GitHub Pages 没有 `/font-fallback/` 代理，Web 端在该域名下直接使用随包的 Noto Sans SC 子集作为应用字体，避开 iOS Safari 上 MiSans 远程分片加载不全导致的缺字。部署前会在产物中校验字体文件、哈希资产、`_headers`/`sw.js`、单文件大小、许可文件，并校验内置音频文件数与曲目清单一致。Web 端要求 Chrome / Edge 119+ 或 Safari / iOS Safari 18.2+（Kotlin/Wasm 需要 WasmGC）。
+仓库提供 GitHub Actions 工作流：`test.yml` 运行共享测试；`lint.yml` 跑仓库卫生检查、Python 工具单测与 ktlint 代码格式检查；`ci.yml` 在 `pull_request` 或手动触发时复用 `build-web.yml` 构建 Web Release 并执行完整 dist 校验（含 `Locate wasm dist`），同时运行 `androidApp` Debug 编译检查；`build-web.yml` 统一负责下载 `audio-v1` 音频包、安装 JDK 25、缓存 Kotlin Toolchain、构建 Web Release、运行 `tools/finalize_web_dist.py` 与产物断言并上传构建产物。`deploy-pages.yml` 在推送 `main` 或手动触发时复用 `build-web.yml` 生成的构建产物并发布到 GitHub Pages（备用在线地址 <https://ack12123.github.io/NewNana/>，不需要额外密钥）；`deploy-web.yml` 在推送 `main` 或手动触发时复用 `build-web.yml` 生成的同一类构建产物，跑 Chromium + WebKit 浏览器烟雾测试后通过 `wrangler deploy` 部署到 Cloudflare Workers（需在仓库 Secrets 配置 `CLOUDFLARE_API_TOKEN` 与 `CLOUDFLARE_ACCOUNT_ID`，Worker 脚本 `worker/index.js` 提供 `/font-fallback` 字体回退代理，静态资源与内置音频由 Workers Static Assets 托管）。主站 <https://na.labr.cc.cd/> 已绑定 Worker `newnana-web` 的自定义域名（`*.workers.dev` 已关闭）。GitHub Pages 没有 `/font-fallback/` 代理，Web 端在该域名下直接使用随包的 Noto Sans SC 子集作为应用字体，避开 iOS Safari 上 MiSans 远程分片加载不全导致的缺字。构建产物校验会检查字体文件（Noto 子集上限 1100 KiB）、哈希资产、`_headers`/`sw.js`、单文件大小、许可文件，并校验内置音频文件数与曲目清单一致。Web 端要求 Chrome / Edge 119+ 或 Safari / iOS Safari 18.2+（Kotlin/Wasm 需要 WasmGC）。
 
 内置音频不提交到 Git 仓库：Web 版本从 GitHub Release `audio-v1` 的音频包取回并随 Worker Static Assets 同源发布（`AUDIO_BASE_URL` 保持占位地址即可），更新与打包步骤见 [docs/ASSETS.md](<docs/ASSETS.md>)，曲目清单见 `shared/src/data/AudioCatalog.kt`；Android 发布 APK 默认不打包音频，需要时可将 `AUDIO_BASE_URL` 配为远程地址。若只需本地缩小体积，可使用 [tools/slim_audio.py](<tools/slim_audio.py>) 转码（先运行不带参数的扫描预览），再更新 `audio-v1` Release 附件。
 

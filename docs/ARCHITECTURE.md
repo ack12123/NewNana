@@ -13,7 +13,7 @@ NewNana 是 Kotlin Multiplatform / Compose Multiplatform 项目，目标平台�
 ```text
 shared/src/
 ├─ App.kt                 应用根组合与主题包装
-├─ MainScreen.kt          顶层壳组合根：只保留页面装配与状态所有权
+├─ MainScreen.kt          顶层壳组合根：状态所有权、根 Backdrop、底部几何与浮层编排
 ├─ navigation/            路由定义、Shell 对等目的地/Pager 协调、玻璃侧栏与底栏宿主
 ├─ theme/                 Miuix 主题与字体接入
 ├─ settings/              分组设置（Theme / Glass / Behavior）与可注入存储接口
@@ -33,7 +33,7 @@ shared/src/
 
 ## 状态、设置与平台初始化
 
-- [MainScreen.kt](<../shared/src/MainScreen.kt>) 是路由栈、Pager 状态、播放器与导入管理器的唯一所有者，避免重复创建引擎或导入列表；只负责页面装配、返回栈闭包、根 Backdrop 与浮层定位。路由栈操作（重复入栈保护、导航日志与路由标签）在 `navigation/RouteActions.kt`；对等目的地与选择协调在 `navigation/ShellDestination.kt`，Pager 与桌面鼠标拖页在 `navigation/ShellPager.kt`，大屏侧栏在 `navigation/GlassNavigationRailHost.kt`，窄屏底栏在 `navigation/GlassNavigationBarHost.kt`。
+- [MainScreen.kt](<../shared/src/MainScreen.kt>) 是路由栈、Pager 状态、播放器与导入管理器的唯一所有者，避免重复创建引擎或导入列表；只负责顶层状态、根 Backdrop、底部几何与浮层定位。路由分发在 `navigation/MainRouteHost.kt`（`NavDisplay`、Shell 页面分支与二级页面 entry），壳层玻璃导航挂载在 `navigation/ShellGlassNavigationHost.kt`；路由栈操作（重复入栈保护、导航日志与路由标签）在 `navigation/RouteActions.kt`；对等目的地与选择协调在 `navigation/ShellDestination.kt`，Pager 与桌面鼠标拖页在 `navigation/ShellPager.kt`，大屏侧栏在 `navigation/GlassNavigationRailHost.kt`，窄屏底栏在 `navigation/GlassNavigationBarHost.kt`。
 - [AppSettings.kt](<../shared/src/settings/AppSettings.kt>) 只做聚合，具体状态按主题（`ThemeSettings`）、玻璃（`GlassSettings`）、行为（`BehaviorSettings`）拆组；持久化通过 `SettingsStorage` 接口注入，默认实现兼容既有 `SettingsStore` 键名。新增设置项放进对应分组，测试可注入内存实现。
 - Android 全应用上下文统一由 `shared/src@android/platform/PlatformContext.kt` 持有，宿主在 `MainActivity` 创建界面前调用一次 `PlatformContext.init(applicationContext)`；播放器、设置存储、导入存储与外链跳转不再从业务包获取 Context。
 - 人物与音频库的对应关系只注册一次：[AudioLibrary.kt](<../shared/src/data/AudioLibrary.kt>) 的 `AudioLibraryCatalog.entries` 决定侧栏导航项、路由分发、随机播放池与 `PeopleCatalog.anchors`。新增带音频库的人物：在外部音频目录（默认 `../NewNana-audio`）下建同名一级目录并运行 `tools/gen_catalog.py`（自动收入 `AudioCatalog.letterTracks`），再在 `PeopleCatalog.all` 加人物、在 `AudioLibraryCatalog.entries` 注册一条（`allTracks = AudioCatalog.tracksOf("<目录名>")`）；新增普通人物只改 `PeopleCatalog.all`。
@@ -63,7 +63,7 @@ shared/src/
 
 - 共享层使用 Miuix 0.9.5-rc07（`miuix-ui` / `miuix-preference` / `miuix-glass` / `miuix-icons-symbol` / `miuix-nav`）构建 Android 与 Web 界面，不再包含自研 iOS 风格设计系统或旧玻璃渲染库。
 - [AppTheme.kt](<../shared/src/theme/AppTheme.kt>) 将颜色模式、Monet、主题色、配色风格与色彩规格映射到 Miuix `ThemeController`；连续圆角通过 `LocalSquircleEnabled` 控制；`TextStyles` 统一叠加系统字体（Android）或 Web 按需加载的 MiSans 子集（官方 CDN 不可用时回退 Noto Sans SC 子集）。
-- 页面外壳采用 `NavDisplay` + `Route.Shell`：`Shell` 内用 `HorizontalPager` 承载「首页 / 设置」两个对等目的地，由 `GlassNavigationBar` 与共享 `ShellSelectionCoordinator` 驱动；音频库、主题、关于、致谢作为二级路由入栈。跨页滑动使用 Miuix `pagerGestureOverride(CrossAxis)` 与 `PagerNavigationSpringSpec`，详情页使用 Miuix 默认转场、侧滑返回与系统圆角裁切（`rememberNavSystemCornerRadius`）。新增顶层对等页时扩展 `navigation/ShellDestination.kt`、`navigation/ShellPager.kt` 的页面分支与 `navigation/GlassNavigationBarHost.kt` 的图标；新增二级页面时在 `navigation/Routes.kt` 加路由并在 `MainScreen.kt` 的 `NavDisplay` 中补 entry。
+- 页面外壳采用 `NavDisplay` + `Route.Shell`：`Shell` 内用 `HorizontalPager` 承载「首页 / 设置」两个对等目的地，由 `GlassNavigationBar` 与共享 `ShellSelectionCoordinator` 驱动；音频库、主题、关于、致谢作为二级路由入栈。跨页滑动使用 Miuix `pagerGestureOverride(CrossAxis)` 与 `PagerNavigationSpringSpec`，详情页使用 Miuix 默认转场、侧滑返回与系统圆角裁切（`rememberNavSystemCornerRadius`）。新增顶层对等页时扩展 `navigation/ShellDestination.kt`、`navigation/ShellPager.kt` 的页面分支与 `navigation/GlassNavigationBarHost.kt` 的图标；新增二级页面时在 `navigation/Routes.kt` 加路由并在 `navigation/MainRouteHost.kt` 的 `NavDisplay` 中补 entry。
 - 点击反馈、列表滚动与越界回弹均由 Miuix 组件和工具提供；桌面端缺失的鼠标拖拽入口由 `ui/DesktopPointerScroll.kt` 补充。字母索引栏在 `ui/components/AlphabetIndexBar.kt`，刻度/气泡几何常量与公式集中在 `AlphabetIndexMath.kt`（右缘 12dp 避开滚动条拖柄与鼠标悬停条、overlay 上下各留 8dp、卡片让位 58dp，手势层对落在滚动条 14dp/24dp 热区内的按下不消费）；底衬胶囊、选中徽章与气泡统一使用 `glassPanel`（由 `ui/RememberGlassPanel.kt` 的 `rememberGlassPanel` 以稳定标量参数作 key 记忆）与 `MiuixTheme` 全局玻璃样式/材质，徽章与气泡复用底栏/顶栏同一套官方玻璃材质与 backdrop 采样、不叠加 primary 色层，字母用主题 primary（徽章加粗）并保留折射与边缘高光，回退为实色 surfaceContainerHigh；气泡垂直跟随当前字母，气泡与徽章的字母由 `OpticallyCenteredLetter` 离屏栅格化测量真实墨迹包围盒并平移对齐圆心（同一实例内有界缓存补偿量，拖动切换字母不重复测量）；共享播放面板在 `feature/player`，内部使用 Miuix 材质、形状、官方玻璃样式与主题 token。
 
 ## 背景捕获

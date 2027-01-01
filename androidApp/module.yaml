@@ -1,4 +1,6 @@
 product: android/app
+apply:
+  - //common.module-template.yaml
 
 dependencies:
   - //shared
@@ -8,20 +10,10 @@ dependencies:
   - $compose.uiTooling
 
 settings:
-  kotlin:
-    version: 2.5.0
-  compose:
-    enabled: true
-    version: 1.13.0
   android:
     namespace: com.tutupai.newnana
     applicationId: com.tutupai.newnana
     versionCode: 1
     versionName: "1.0.0"
-    compileSdk:
-      apiLevel: 37
-      # Miuix 0.9.5-rc07 的 Android AAR 要求 compileSdk >= 37.2
-      minorApiLevel: 2
-    targetSdk: 37
     # Miuix 液态玻璃与连续圆角依赖 RuntimeShader，保持 Android 13 / API 33 运行边界
     minSdk: 33

@@ -1,6 +1,8 @@
 product:
   type: kmp/lib
   platforms: [ android, wasmJs ]
+apply:
+  - //common.module-template.yaml
 
 dependencies:
   - $compose.runtime
@@ -40,14 +42,7 @@ test-dependencies@android:
   - androidx.test.espresso:espresso-core:3.7.0
 
 settings:
-  android:
-    compileSdk:
-      apiLevel: 37
-      # Miuix 0.9.5-rc07 的 Android AAR 要求 compileSdk >= 37.2
-      minorApiLevel: 2
-    targetSdk: 37
   kotlin:
-    version: 2.5.0
     # 项目在 common/platform 层使用 expect/actual 对象与类（如 AppLog、SettingsStore）。
     freeCompilerArgs:
       - -Xexpect-actual-classes
@@ -56,8 +51,6 @@ settings:
       enabled: true
       version: 1.13.0
   compose:
-    enabled: true
-    version: 1.13.0
     resources:
       packageName: com.tutupai.newnana.resources
       # Generate public accessors so other modules (and previews) can use Res.*

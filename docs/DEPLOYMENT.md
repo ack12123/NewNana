@@ -3,7 +3,7 @@
 ## 环境要求
 
 - JDK 25（工具链测试参数依赖 JDK 24+ 的 `--enable-native-access`）
-- Android SDK：compile / target API 37，min API 33
+- Android SDK：compile / target API 37，min API 33（Android 13，`RuntimeShader` 限制）
 - Windows 使用 `kotlin.bat`，macOS / Linux 使用 `./kotlin`
 
 ## 本地命令
@@ -86,12 +86,12 @@ Web 兼容与缓存约定：
 
 `.github/workflows/deploy-web.yml` 在推送 `main` 或 `workflow_dispatch` 手动触发时执行：
 
-1. 从 GitHub Release `audio-v1` 下载 `newnana-audio.zip` 并解压到 `shared/composeResources/files/audio/`（Git 仓库不存音频）；
-2. 安装 JDK 25，缓存 Kotlin Toolchain 依赖；
+1. 调用可复用的 `.github/workflows/build-web.yml`，从 GitHub Release `audio-v1` 下载 `newnana-audio.zip` 并解压到 `shared/composeResources/files/audio/`（Git 仓库不存音频）；
+2. 在共享构建 job 中安装 JDK 25，缓存 Kotlin Toolchain 与依赖（`~/.cache/JetBrains/Kotlin`、`~/.m2/repository`）；
 3. `./kotlin build -m webApp -v release` 构建静态站点；
 4. `python3 tools/finalize_web_dist.py` 做资源指纹化、预加载、缓存头、manifest、Service Worker，并把 `LICENSE` / `NOTICE` / `THIRD_PARTY_NOTICES.md` / `licenses/` 复制进发布目录（保留随包音频）；
-5. 校验 dist 中的 Wasm、Web 字体、哈希资产、`_headers`/`sw.js`、许可文件及单文件大小（≤ 25 MiB），并断言音频文件数量与 `AudioCatalog.kt` 曲目数一致；
-6. 本地起 `serve_web.py`，用 Playwright 对最终 dist 跑 Chromium + WebKit 浏览器烟雾测试；
+5. 在共享构建 job 中执行 `Locate wasm dist`：校验 dist 中的 Wasm、Web 字体（Noto 子集上限 1100 KiB）、哈希资产、`_headers`/`sw.js`、许可文件及单文件大小（≤ 25 MiB），并断言音频文件数量与 `AudioCatalog.kt` 曲目数一致；产物通过 `actions/upload-artifact` 交给部署 job；
+6. 部署 job 下载产物，本地起 `serve_web.py`，用 Playwright 对最终 dist 跑 Chromium + WebKit 浏览器烟雾测试；
 7. 通过 `wrangler-action` 执行 `wrangler deploy`，把 `wrangler.toml` 里的 Worker 脚本 `worker/index.js`（`/font-fallback/` 字体代理）和 `[assets]` 静态站点（含音频）一起部署为 Worker `newnana-web`。
 
 需要在仓库 Secrets 配置 `CLOUDFLARE_API_TOKEN` 和 `CLOUDFLARE_ACCOUNT_ID`。Worker `newnana-web` 已绑定自定义域名 `na.labr.cc.cd`（`wrangler.toml` 中 `routes` 声明 `custom_domain = true` 并设置 `workers_dev = false`，`*.workers.dev` 已关闭）；配置好 Secrets 后推送 `main` 会自动部署。
@@ -131,11 +131,13 @@ python tools\package_release.py --check deliverables\NewNana-release.apk
 
 ## CI
 
-- `.github/workflows/test.yml`：推送与 PR 时运行 `./kotlin test -m shared`，配置 JDK 25 与 Android SDK（测试宿主配置与 APK 已随仓库提供，CI 无需额外 aapt2 步骤）。
-- `.github/workflows/lint.yml`：推送与 PR 时先运行 `python3 tools/check_hygiene.py`（隐藏配置与忽略规则、工作流、密钥扫描、许可文件与字体说明、音频不随仓库分发且曲库清单有效、Kotlin 未使用 import 等），再用 ktlint 1.8.0 按 `.editorconfig` 检查 Kotlin 代码格式（排除生成的 `AudioCatalog.kt`、`PinyinData.kt` 与 Robolectric `R.kt` 桩）。音频目录在仓库外，CI 不再重跑 `gen_catalog.py`，本地增删音频后需自行运行并提交 `AudioCatalog.kt`。
-- `.github/workflows/deploy-pages.yml`：推送 `main` 或手动触发时下载 `audio-v1` 音频包、构建 Web Release、finalize 并发布到 GitHub Pages（<https://ack12123.github.io/NewNana/>，无需额外密钥）；GitHub Pages 不提供 Worker 的 `/font-fallback/` 字体回退代理，Web 端在该域名下直接使用随包 Noto Sans SC 子集（跳过 MiSans CDN），其余功能一致。
-- `.github/workflows/deploy-web.yml`：推送 `main` 或手动触发时下载 `audio-v1` 音频包、构建、finalize（含复制许可文件）、校验（含音频数量与曲库一致）、跑 Chromium + WebKit 烟雾（含字体延迟/失败启动状态）并部署 Web。
-- 本地发布前推荐直接运行 `python tools/verify_all.py`，等价于手动执行上述仓库卫生检查、shared 测试、Web Release 构建与后处理、浏览器烟雾和 Android Debug 构建。
+- `.github/workflows/build-web.yml`：可复用工作流（`workflow_call`），供 `deploy-pages.yml`、`deploy-web.yml` 与 `ci.yml` 共用；统一完成音频包下载、JDK 25、Kotlin Toolchain 0.15 缓存、Web Release 构建、finalize、`Locate wasm dist` 断言与产物上传。
+- `.github/workflows/test.yml`：推送与 PR 时运行 `./kotlin test -m shared`，配置 JDK 25 与 Android SDK（测试宿主配置与 APK 已随仓库提供，CI 无需额外 aapt2 步骤）；缓存 `~/.cache/JetBrains/Kotlin` 与 `~/.m2/repository`。
+- `.github/workflows/lint.yml`：推送与 PR 时先运行 `python3 tools/check_hygiene.py`（隐藏配置与忽略规则、工作流、密钥扫描、许可文件与字体说明、音频不随仓库分发且曲库清单有效、Kotlin 未使用 import 等）及 `python3 -m unittest discover -s tools -p 'test_*.py' -v`，再下载 ktlint 1.8.0（校验 SHA-256）并按 `.editorconfig` 检查 Kotlin 代码格式（排除生成的 `AudioCatalog.kt`、`PinyinData.kt` 与 Robolectric `R.kt` 桩）。音频目录在仓库外，CI 不再重跑 `gen_catalog.py`，本地增删音频后需自行运行并提交 `AudioCatalog.kt`。
+- `.github/workflows/ci.yml`：`pull_request` 或手动触发，调用 `build-web.yml` 做 Web 构建与完整产物校验（含 `Locate wasm dist`），并运行 `androidApp` Debug 编译检查；不触发任何部署。
+- `.github/workflows/deploy-pages.yml`：推送 `main` 或手动触发时复用 `build-web.yml` 构建并校验产物，再发布到 GitHub Pages（<https://ack12123.github.io/NewNana/>，无需额外密钥）；GitHub Pages 不提供 Worker 的 `/font-fallback/` 字体回退代理，Web 端在该域名下直接使用随包 Noto Sans SC 子集（跳过 MiSans CDN），其余功能一致。
+- `.github/workflows/deploy-web.yml`：推送 `main` 或手动触发时复用 `build-web.yml` 构建并校验产物，下载构建产物后跑 Chromium + WebKit 烟雾测试（含字体延迟/失败启动状态）并部署到 Cloudflare Workers。
+- 本地发布前推荐直接运行 `python tools/verify_all.py`，等价于手动执行上述仓库卫生检查、shared 测试、Web Release 构建与后处理、浏览器烟雾和 Android Debug 构建；Python 后处理回归单测可单独运行 `python -m unittest discover -s tools -p "test_*.py" -v`。
 - 安全与供应链：所有 GitHub Actions 在 workflow 中按 commit SHA 固定（附带 `# vN` 注释，`.github/dependabot.yml` 每周检查 `github-actions` 更新）；漏洞报告与支持范围见 [SECURITY.md](<../SECURITY.md>)。
 
 合规义务、隐私与权限现状、发布前检查清单见 [COMPLIANCE.md](<COMPLIANCE.md>)。
